@@ -8,19 +8,6 @@
 let
   umbriel = osConfig.programs.umbriel.package;
 
-  setLayout = pkgs.writeShellScript "umbriel-set-layout" ''
-    ${lib.getExe umbriel} msg workspace-set-layout "$@" || exit 1
-    layout=$(${lib.getExe umbriel} workspaces --json | ${lib.getExe pkgs.jq} -r '.[] | select(.focused) | .layout')
-    case "$layout" in
-      scrolling) icon=layout-columns ;;
-      dwindle) icon=layout-board-split ;;
-      master) icon=layout-sidebar ;;
-      stacking) icon=stack-2 ;;
-      *) icon=layout-grid ;;
-    esac
-    noctalia msg osd-show "$icon" "Layout: $layout"
-  '';
-
   noctalia = args: {
     action = "spawn noctalia msg ${args}";
     repeat = false;
@@ -127,6 +114,7 @@ let
       };
       "Mod+D" = noctalia "panel-toggle launcher";
       "Mod+C" = noctalia "panel-toggle clipboard";
+      "Mod+Shift+W" = noctalia "panel-toggle noctalia/wallhaven:browser";
       "Mod+S" = noctalia "panel-toggle control-center";
       "Mod+X" = noctalia "panel-toggle session";
       "Mod+N" = noctalia "notification-dnd-toggle";
@@ -166,13 +154,13 @@ let
         repeat = false;
       };
       "Mod+T" = {
-        action = "spawn ${setLayout} toggle scrolling dwindle master stacking";
+        action = "workspace-set-layout toggle scrolling dwindle master stacking";
         repeat = false;
       };
-      "Mod+Alt+S" = "spawn ${setLayout} scrolling";
-      "Mod+Alt+D" = "spawn ${setLayout} dwindle";
-      "Mod+Alt+M" = "spawn ${setLayout} master";
-      "Mod+Alt+F" = "spawn ${setLayout} stacking";
+      "Mod+Alt+S" = "workspace-set-layout scrolling";
+      "Mod+Alt+D" = "workspace-set-layout dwindle";
+      "Mod+Alt+M" = "workspace-set-layout master";
+      "Mod+Alt+F" = "workspace-set-layout stacking";
       "Mod+Alt+T" = "layout-toggle-split";
       "Mod+Grave" = {
         action = "scratchpad-toggle";

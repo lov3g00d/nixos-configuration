@@ -180,6 +180,15 @@
         ];
         hotkey-overlay.title = "Clipboard History";
       };
+      "Mod+Shift+W" = {
+        action.spawn = [
+          "noctalia"
+          "msg"
+          "panel-toggle"
+          "noctalia/wallhaven:browser"
+        ];
+        hotkey-overlay.title = "Wallhaven Wallpapers";
+      };
 
       "Mod+S" = {
         action.spawn = [
@@ -498,6 +507,7 @@
         start = [
           "launcher"
           "workspaces"
+          "umbriel_layout"
           "active_window"
           "media"
         ];
@@ -548,7 +558,16 @@
           type = "sysmon";
           stat = "ram_pct";
         };
+        umbriel_layout = {
+          type = "noctalia/umbriel-companion:bar";
+          show_layout_name = true;
+        };
       };
+
+      plugins.enabled = [
+        "noctalia/wallhaven"
+        "noctalia/umbriel-companion"
+      ];
 
       control_center.shortcuts = [
         { type = "wifi"; }
@@ -562,7 +581,7 @@
       lockscreen.blurred_desktop = true;
 
       backdrop.enabled = true;
-      wallpaper.default.path = "${config.home.homeDirectory}/Pictures/wallpapers/pokemon-rowlet-sleeping-in-wreath-desktop-wallpaper.jpg";
+      wallpaper.directory = "${config.home.homeDirectory}/Pictures/wallpapers";
 
       location.auto_locate = true;
       nightlight = {
