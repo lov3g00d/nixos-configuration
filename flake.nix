@@ -35,6 +35,10 @@
       url = "github:AddG0/awsvpnclient-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # No nixpkgs.follows: upstream has no binary cache, and the nightly
+    # autoUpgrade overrides nixpkgs, so following would rebuild the whole
+    # Python closure from source on every bump.
+    hermes-agent.url = "github:NousResearch/hermes-agent";
   };
 
   outputs =
@@ -49,6 +53,7 @@
       lanzaboote,
       niri,
       awsvpnclient,
+      hermes-agent,
       ...
     }:
     let
@@ -78,6 +83,7 @@
                 catppuccin.homeModules.catppuccin
                 nvf.homeModules.default
                 nix-index-database.homeModules.nix-index
+                hermes-agent.homeManagerModules.default
               ];
             };
           }

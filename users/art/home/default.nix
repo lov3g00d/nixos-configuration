@@ -16,6 +16,7 @@
     ./umbriel.nix
     ./security.nix
     ./endpoint-verification.nix
+    ./hermes.nix
   ];
 
   home.stateVersion = "25.11";
