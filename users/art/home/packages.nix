@@ -72,6 +72,7 @@
     vivaldi
     xournalpp
     libreoffice
+    obsidian
 
     # Containers & k8s
     lazydocker
@@ -103,12 +104,6 @@
     gnumake
     dbeaver-bin
     pgadmin4-desktopmode
-
-    # AI
-    claude-code
-    codex
-    antigravity-cli
-    pi-coding-agent
 
     # Fonts
     nerd-fonts.hack
