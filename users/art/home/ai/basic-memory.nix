@@ -10,7 +10,12 @@ let
   url = "http://127.0.0.1:${toString port}/mcp";
   # Only wiki/ is indexed. Indexing rewrites the files it sees, and the
   # vault's raw/ sources have to stay as captured.
-  notes = "${config.home.homeDirectory}/Projects/personal/memory-vault/wiki";
+  vault = "${config.home.homeDirectory}/Projects/personal/memory-vault";
+  notes = "${vault}/wiki";
+  reviewReminder = pkgs.writeShellScript "memory-vault-review-reminder" ''
+    summary=$(${vault}/scripts/report --summary)
+    [ -z "$summary" ] || ${pkgs.libnotify}/bin/notify-send "Memory vault review" "$summary"
+  '';
   instructions = builtins.readFile ./memory-vault.md;
   state = "${config.xdg.stateHome}/basic-memory";
   podman = "${pkgs.podman}/bin/podman";
@@ -46,6 +51,9 @@ in
         "--env=BASIC_MEMORY_CONFIG_DIR=/home/appuser/.basic-memory"
         "--env=BASIC_MEMORY_NO_PROMOS=1"
         "--env=BASIC_MEMORY_AUTO_UPDATE=false"
+        # Without it every query returns its nearest notes at a high score,
+        # so an agent cannot tell a match from noise.
+        "--env=BASIC_MEMORY_RERANKER_ENABLED=true"
         "--env=FASTMCP_CHECK_FOR_UPDATES=off"
         image
         "basic-memory"
@@ -60,6 +68,29 @@ in
       TimeoutStartSec = 300;
     };
     Install.WantedBy = [ "default.target" ];
+  };
+
+  systemd.user.services.memory-vault-review = {
+    Unit.Description = "Memory vault review reminder";
+    Service = {
+      Type = "oneshot";
+      Environment = "PATH=${
+        lib.makeBinPath [
+          pkgs.git
+          pkgs.perl
+        ]
+      }";
+      ExecStart = reviewReminder;
+    };
+  };
+
+  systemd.user.timers.memory-vault-review = {
+    Unit.Description = "Weekly memory vault review reminder";
+    Timer = {
+      OnCalendar = "Mon 10:00";
+      Persistent = true;
+    };
+    Install.WantedBy = [ "timers.target" ];
   };
 
   programs.mcp = {
