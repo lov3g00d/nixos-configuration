@@ -130,10 +130,7 @@ in
   # personality. An auto-loaded skill puts the vault text in every session.
   services.hermes-agent = {
     mcpServers.basic-memory.url = url;
-    settings.skills = {
-      external_dirs = [ "${config.xdg.dataHome}/hermes/skills" ];
-      auto_load = [ "memory-vault" ];
-    };
+    settings.skills.external_dirs = [ "${config.xdg.dataHome}/hermes/skills" ];
   };
 
   xdg.dataFile."hermes/skills/memory-vault/SKILL.md".text = ''

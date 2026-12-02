@@ -21,7 +21,6 @@
       ls = "eza --icons";
       ll = "eza -l --icons";
       la = "eza -la --icons";
-      cat = "bat";
       k = "kubectl";
       tf = "terraform";
       tg = "terragrunt";
