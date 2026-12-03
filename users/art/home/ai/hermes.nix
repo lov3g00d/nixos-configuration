@@ -3,6 +3,7 @@ _: {
 
   services.hermes-agent = {
     enable = true;
+    gateway.enable = true;
     settings = {
       model = {
         provider = "openai-codex";
