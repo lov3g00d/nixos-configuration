@@ -11,6 +11,21 @@ _: {
       # Default true lets Hermes refresh Claude Code's and Codex CLI's OAuth
       # tokens, which invalidates their own copies.
       auth.adopt_external_logins = false;
+      # Hard blocks, not prompts: they hold under yolo and approvals.mode=off.
+      # The built-in detector does not flag any of these on its own.
+      approvals.deny = [
+        "git push*"
+        "git -c * push*"
+        "gh pr merge*"
+        "terraform apply*"
+        "terraform * apply*"
+        "terraform destroy*"
+        "terraform * destroy*"
+        "kubectl apply*"
+        "kubectl * apply*"
+        "kubectl delete*"
+        "kubectl * delete*"
+      ];
       # The settings type replaces lists instead of joining them, so every
       # auto-loaded skill is named here, whichever file defines it.
       skills.auto_load = [
