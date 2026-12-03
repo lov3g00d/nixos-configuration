@@ -42,7 +42,6 @@
   environment.systemPackages = with pkgs; [
     vim
     git
-    python3
     ghostty.terminfo
     sbctl
   ];

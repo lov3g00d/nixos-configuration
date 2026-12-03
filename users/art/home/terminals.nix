@@ -1,4 +1,4 @@
-{ ... }:
+{ pkgs, ... }:
 let
   commonSettings = {
     font = "Hack Nerd Font";
@@ -20,6 +20,8 @@ in
       keys.detach = "prefix+d";
     };
   };
+  # Herdr's agent integration hooks are python3 scripts and exit silently without it.
+  home.packages = [ pkgs.python3 ];
 
   programs.ghostty = {
     enable = true;
