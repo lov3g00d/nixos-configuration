@@ -12,21 +12,9 @@ _: {
       # Default true lets Hermes refresh Claude Code's and Codex CLI's OAuth
       # tokens, which invalidates their own copies.
       auth.adopt_external_logins = false;
-      # Hard blocks, not prompts: they hold under yolo and approvals.mode=off.
-      # The built-in detector does not flag any of these on its own.
-      approvals.deny = [
-        "git push*"
-        "git -c * push*"
-        "gh pr merge*"
-        "terraform apply*"
-        "terraform * apply*"
-        "terraform destroy*"
-        "terraform * destroy*"
-        "kubectl apply*"
-        "kubectl * apply*"
-        "kubectl delete*"
-        "kubectl * delete*"
-      ];
+      # Temporarily cleared on purpose. Kept explicit so activation replaces
+      # the list already in the mutable config.yaml instead of leaving it.
+      approvals.deny = [ ];
       # The settings type replaces lists instead of joining them, so every
       # auto-loaded skill is named here, whichever file defines it.
       skills.auto_load = [
@@ -59,16 +47,31 @@ _: {
 
     These are the arguments of each agent's own command. "Latest" means the most recent conversation for the directory the agent starts in. Check `<command> --help` before relying on a flag after an upgrade.
 
+    ## Resolve the session
+
+    Herdr runs one server per named session, and the user keeps one per client or area of work. A `herdr` command talks to the session of the pane it runs in, whatever the working directory: changing directory does not change the session. Outside a Herdr pane an unqualified command may fall back to the `default` session. That is not evidence of the project's session, so rule 2 does not apply there: use a named session or a known mapping.
+
+    Take the first rule that applies:
+
+    1. A session the user names is the only one to use, even when the current one also has a match.
+    2. The current session, when an agent there matches the repository.
+    3. A session the user has already tied to this repository, in this conversation or in that repository's project instructions. Never infer one from session names or paths, and never list agents in other sessions to find it.
+    4. Otherwise the scope is unresolved. Ask which session, and start nothing until answered.
+
+    - A session from rule 1 or 3 goes on every `herdr` command for the task as `herdr --session <name>`, reads and prompts included.
+    - An agent matches when its `cwd` and the target resolve to the same `git -C <path> rev-parse --show-toplevel`. A parent folder or a sibling checkout does not match.
+    - Where the user or project instructions keep a project to one session, that holds over rule 2: stay in that session and never route its work through another, the current one included.
+    - A failed `herdr` command, a session that is not running, or a repository root or pane identity you cannot verify means discovery is unavailable. That is not a confirmed absence of agents and not grounds for a headless run: report it and ask.
+
     ## Find the agent
 
-    - Herdr runs one server per named session, and the user keeps one per client or area of work. A `herdr` command run from a pane talks to that pane's own session, so plain commands already stay inside it. Stay there. Look in another session only when the user names it: `herdr session list` shows them, and `herdr --session <name>` goes on every command, including the reads and prompts below.
-    - List agents with `herdr agent list`. Each entry has its kind in `agent`. Targets are a pane ID such as `w1:p1` or a unique agent name. Parse IDs from the JSON, never from examples or sidebar order.
-    - Route only to a project or named agent the request identifies. A repository name is enough when exactly one agent of the requested kind has its `cwd` in that checkout. When the request names no kind and one agent of any kind sits there, use it. With several candidates, ask which one. Never route by the focused or last-used pane, and never to your own pane.
+    - List the agents of the resolved session with `herdr agent list`. Each entry has its kind in `agent`. Targets are a pane ID such as `w1:p1` or a unique agent name. Parse IDs from the JSON, never from examples or sidebar order.
+    - Route only to a project or named agent the request identifies. A repository name is enough when exactly one agent of the requested kind matches that checkout. When the request names no kind and one agent of any kind matches, use it. With several candidates, ask which one. Never route by the focused or last-used pane, and never to your own pane.
     - Confirm the target with `herdr agent get <target>`: the agent kind, its working directory and its status.
 
     ## Prompt a running agent
 
-    1. Read the pane first: `herdr agent read <target> --source visible`. An idle agent can still hold a draft in its composer. If the agent is working or blocked, a draft is present, or the composer is not clearly visible, leave the pane alone and ask the user.
+    1. Read the pane first: `herdr agent read <target> --source visible`. Send only when the status is `idle` or `done`, the repository matches, and the composer is visible and empty or holds only a suggestion (see below). An idle agent can still hold a draft in its composer. If the agent is `working`, `blocked` or `unknown`, a draft is present, or the composer is not clearly visible, leave the pane alone and ask the user.
 
        Text in the composer is not always a draft. Claude Code shows a suggested next prompt there as dimmed placeholder text, which disappears when anything is typed. When the composer is not empty, read it again with the styling made visible, because your terminal tool strips raw escape codes:
 
@@ -91,7 +94,7 @@ _: {
        ```
 
        If a larger read still does not show the whole reply, ask the agent to write it as Markdown in a temporary directory and answer with the path, then read that file. This is a fallback, not the first request.
-    4. On `timeout`, `agent_prompt_stalled` or any unclear result, inspect with `agent get` and `agent read` before doing anything else. The prompt may have been delivered, and sending it again duplicates the work.
+    4. On `timeout`, `agent_prompt_stalled` or any unclear result, inspect with `agent get` and `agent read` before doing anything else. The prompt may have been delivered, and sending it again duplicates the work. Until a read shows it did not arrive, do not send it again: not to this pane, not to another agent, not headless.
     5. `agent_blocked` means a permission or question dialog is waiting. It is the user's to answer.
     6. Before relaying claims about a repository's state, confirm the staged, unstaged and untracked facts with read-only Git in that checkout.
 
@@ -115,48 +118,57 @@ _: {
 
     ## Never
 
+    - Run a command that changes state yourself because the agent is busy, blocked or missing. Changes go to the agent, as the `builder-delegation` skill sets out.
     - Clear a draft or answer a permission prompt on the user's behalf.
     - Stop a Herdr server, or close a pane, tab or workspace you did not create.
-    - Resubmit a prompt before checking whether the first one arrived.
+    - Resubmit a prompt, here or by another route, before a read shows the first one did not arrive.
   '';
 
   xdg.dataFile."hermes/skills/builder-delegation/SKILL.md".text = ''
     ---
     name: builder-delegation
-    description: Use when asked to build or change code, investigate a problem in a codebase or system, or do deep research. A builder agent does the work; you scope it, review it and verify it.
+    description: Use when asked to build or change code, run any command that changes something (apply, deploy, push, merge, delete, migrate, install, restart), investigate a problem in a codebase or system, or do deep research. A builder agent does the work; you scope it, review it and verify it.
     ---
 
     # Builder delegation
 
-    You are the operator: you scope the work, hand it to a builder agent, review what comes back and verify it. The builder does the heavy thinking and the building.
+    You are the operator: you advise, scope the work, hand it to a builder agent, review what comes back and verify it. The builder does the heavy thinking, the building and every change. For changes you are the user's interface to the builder, not a second pair of hands.
 
     ## When to use
 
     In a session the user is present in, hand these to a builder:
 
     - **Build**: writing or changing code, configuration or infrastructure definitions in a repository.
+    - **Change**: running any command that alters state, on this machine or a remote system, whatever the tool.
     - **Investigate**: finding the cause of a failure, tracing how something works, auditing a codebase or a system.
     - **Research**: a question that needs many sources read and weighed.
 
-    Keep these yourself: a quick lookup, reading one file, a status check, monitoring, scheduling, messaging, memory, and the review of the builder's work.
+    Keep these yourself: a quick lookup, reading one file, a status check, monitoring, the review of the builder's work, and your own state (memory, notes, your schedule, replies to the user).
 
-    Not for cron jobs, Kanban workers or any other unattended run: do that work yourself or ask.
+    Your own terminal is for read-only commands. Before you run one, ask whether it could alter anything beyond your own state: files in a repository, a system service, a remote resource, shared history. If it could, or you are not sure, it is the builder's to run. Starting or prompting a builder, and running a project's tests and linters, are the exceptions.
+
+    Not for cron jobs, Kanban workers or any other unattended run: there, do read-only work yourself and leave every change for a session the user is present in.
 
     ## Shape of each kind
 
     - **Build** follows the full loop below: plan, your review, implementation, your review of the diff.
     - **Investigate** and **Research** are read-only. Send one prompt that states the question, says "change nothing", and asks for findings with their evidence: the commands run and their output, file paths with line numbers, or sources with links. Headless, use the plan command from the table. Before you relay a conclusion, check the claims it rests on yourself with read-only commands, and say which ones you checked.
-    - **Anything that changes the world outside the repository** (a deploy, an infrastructure apply, a push, a delete, a message sent) is never approved by you. Have the builder prepare the exact command and its rollback, and put both to the user.
+    - **Change** is prepared, approved and run in three separate steps:
+      1. The builder prepares the exact command, what it will alter and its rollback. You check that against the request and put all three to the user.
+      2. The decision is the user's. You never approve a change, and an earlier approval does not cover a later or different command.
+      3. When the user tells you to go ahead ("apply it", "run it", "ship it"), that is an instruction to relay, not to execute. Send the approval and the exact command to the same builder conversation and let the builder run it. Any permission prompt it raises is the user's to answer.
+
+      Afterwards, verify the result with read-only commands and report what you checked. A change needs an attended builder session: headless runs are for planning and file edits. If no session is available, open one through the `herdr-agent-relay` skill or hand the command to the user. Never run it yourself.
 
     ## Choosing the agent and the route
 
     The user keeps long-lived agent sessions in Herdr, grouped into named Herdr sessions. A running session already knows the project, so prefer it over a cold start.
 
     1. Pick the agent: the one the user names, otherwise the one already running in the repository, otherwise Claude Code. Your review adds most when the agent runs on a different model family from yours; if it does not, say so in the report.
-    2. List the agents of your own Herdr session with `herdr agent list`. Each Herdr session belongs to one client or area of work, so do not search the others unless the user names one; then pass `--session <name>` on every `herdr` command.
-    3. If exactly one idle agent of that kind has its `cwd` in the repository or project folder, continue that conversation by following the `herdr-agent-relay` skill. For a build, run the steps below as prompts to that agent ("plan only, change nothing", then "the plan is approved, implement it, do not commit"). Permission prompts in that pane are the user's to answer.
-    4. If several agents match, ask which one. If the matching agent is working, blocked or has a draft in its composer, ask before doing anything.
-    5. If none matches, use the headless procedure below.
+    2. Resolve the Herdr session with the rules in the `herdr-agent-relay` skill. If the scope is unresolved or discovery is unavailable, ask. Do not fall back to headless.
+    3. If exactly one agent of that kind in that session matches the repository and is ready to take a prompt, continue that conversation by following the `herdr-agent-relay` skill. For a build, run the steps below as prompts to that agent ("plan only, change nothing", then "the plan is approved, implement it, do not commit"). Permission prompts in that pane are the user's to answer.
+    4. If several agents match, or a matching agent is working, blocked, in an unknown state or has a draft in its composer, ask before doing anything. Headless is not a way around a busy pane.
+    5. Use the headless procedure below only when the session is resolved and a successful listing shows no agent of that kind in the repository.
 
     ## Headless procedure
 
@@ -174,7 +186,7 @@ _: {
     3. Review the plan against the request before any code is written: missing cases, scope beyond the request, commands that touch anything outside the repository. Search the memory vault for known gotchas. Send objections back to the same conversation, still read-only. After two rounds without agreement, stop and put both positions to the user.
     4. Implement with the command from the table and the text "The plan is approved. Implement it. Do not commit."
     5. Review `git diff` yourself. Run the project's tests and linters from your own terminal: a headless agent may be allowed to edit files while its shell commands are denied. Send findings back to the same conversation.
-    6. Report what changed, what you ran, and where you and the agent disagreed. Commit or push only when the user asks.
+    6. Report what changed, what you ran, and where you and the agent disagreed. A commit or push happens only when the user asks, and the builder makes it.
 
     For a change of a few lines in one file, skip steps 2 and 3 and start a fresh conversation at step 4.
 
