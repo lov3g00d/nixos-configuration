@@ -27,7 +27,7 @@ _: {
   xdg.dataFile."hermes/skills/herdr-agent-relay/SKILL.md".text = ''
     ---
     name: herdr-agent-relay
-    description: Use when relaying a prompt to a coding agent session in Herdr (Claude Code, Codex, pi, Antigravity), opening one there, or resuming an earlier conversation.
+    description: Prompt, open or resume a coding agent session in Herdr.
     ---
 
     # Herdr agent relay
@@ -147,12 +147,12 @@ _: {
 
     Your own terminal is for read-only commands. Before you run one, ask whether it could alter anything beyond your own state: files in a repository, a system service, a remote resource, shared history. If it could, or you are not sure, it is the builder's to run. Starting or prompting a builder, and running a project's tests and linters, are the exceptions.
 
-    Not for cron jobs, Kanban workers or any other unattended run: there, do read-only work yourself and leave every change for a session the user is present in.
+    In cron jobs, Kanban workers and any other unattended run, do read-only work yourself and leave every change for a session the user is present in.
 
     ## Shape of each kind
 
-    - **Build** follows the full loop below: plan, your review, implementation, your review of the diff.
-    - **Investigate** and **Research** are read-only. Send one prompt that states the question, says "change nothing", and asks for findings with their evidence: the commands run and their output, file paths with line numbers, or sources with links. Headless, use the plan command from the table. Before you relay a conclusion, check the claims it rests on yourself with read-only commands, and say which ones you checked.
+    - **Build** is a loop: the builder plans without changing anything, you review the plan against the request, the builder implements without committing, you review the diff and run the tests, then report what changed and where you and the builder disagreed. After two rounds without agreement on a plan, put both positions to the user. For a change of a few lines in one file, skip the plan.
+    - **Investigate** and **Research** are read-only. Send one prompt that states the question, says "change nothing", and asks for findings with their evidence: the commands run and their output, file paths with line numbers, or sources with links. Headless, use the plan command. Before you relay a conclusion, check the claims it rests on yourself with read-only commands, and say which ones you checked.
     - **Change** is prepared, approved and run in three separate steps:
       1. The builder prepares the exact command, what it will alter and its rollback. You check that against the request and put all three to the user.
       2. The decision is the user's. You never approve a change, and an earlier approval does not cover a later or different command.
@@ -164,17 +164,27 @@ _: {
 
     The user keeps long-lived agent sessions in Herdr, grouped into named Herdr sessions. A running session already knows the project, so prefer it over a cold start.
 
-    1. Pick the agent: the one the user names, otherwise the one already running in the repository, otherwise Claude Code. Your review adds most when the agent runs on a different model family from yours; if it does not, say so in the report.
-    2. Resolve the Herdr session with the rules in the `herdr-agent-relay` skill. If the scope is unresolved or discovery is unavailable, ask. Do not fall back to headless.
-    3. If exactly one agent of that kind in that session matches the repository and is ready to take a prompt, continue that conversation by following the `herdr-agent-relay` skill. For a build, run the steps below as prompts to that agent ("plan only, change nothing", then "the plan is approved, implement it, do not commit"). Permission prompts in that pane are the user's to answer.
-    4. If several agents match, or a matching agent is working, blocked, in an unknown state or has a draft in its composer, ask before doing anything. Headless is not a way around a busy pane.
-    5. Use the headless procedure below only when the session is resolved and a successful listing shows no agent of that kind in the repository.
+    1. Pick the agent: the one the user names, otherwise the one already running in the repository, otherwise Claude Code. A different model family finds partly different errors; if the agent runs on yours, say so in the report.
+    2. Resolve the Herdr session, find the agent and prompt it by following the `herdr-agent-relay` skill. For a build, send the steps as prompts ("plan only, change nothing", then "the plan is approved, implement it, do not commit").
+    3. Wherever that skill says to ask, ask. Headless is not a way around an unresolved session or a busy, blocked or ambiguous pane.
+    4. Use the headless procedure only when the session is resolved and a successful listing shows no agent of that kind in the repository.
 
     ## Headless procedure
 
+    Only under the last rule above. Load `references/headless.md` with `skill_view` and follow it.
+
+    ## Pitfalls
+
+    - Each agent loads its own instructions and project memory. Give it the objective, the scope limits, what is already known or ruled out, the acceptance criteria and the form of the answer, not your memory or this skill.
+    - One task per conversation. Start a new one for unrelated work, so plans do not bleed into each other.
+  '';
+
+  xdg.dataFile."hermes/skills/builder-delegation/references/headless.md".text = ''
+    # Headless procedure
+
     Run every command through the terminal tool with `workdir` set to the repository root and a timeout of at least 600 seconds.
 
-    | Agent | Plan, read-only | Implement in the same conversation |
+    | Agent | Plan, no file edits | Implement in the same conversation |
     |---|---|---|
     | Claude Code | `claude -p --permission-mode plan --output-format json "<task>"` | `claude -p --resume <session_id> --permission-mode acceptEdits --output-format json "<text>"` |
     | Codex | `codex exec -s read-only "<task>"` | `codex exec -s workspace-write resume --last "<text>"` (the sandbox flag goes before `resume`) |
@@ -182,7 +192,7 @@ _: {
     | Antigravity | `agy -p --mode plan "<task>"` | `agy -p --continue --mode accept-edits "<text>"` |
 
     1. Check `git status` and the current branch. If the tree has unrelated changes, say so before starting.
-    2. Plan with the command from the table, giving the task and its acceptance criteria. The agent reads the code but changes nothing. Claude Code prints a JSON array: the element with `type` equal to `result` holds `result` (the plan), `session_id` and `permission_denials`.
+    2. Plan with the command from the table, giving the task, its acceptance criteria and "change nothing": plan mode blocks file edits, not shell commands. In Claude Code's JSON output, read `result` (the plan), `session_id` and `permission_denials` from the object whose `type` is `result`, whether it is printed alone or inside an array.
     3. Review the plan against the request before any code is written: missing cases, scope beyond the request, commands that touch anything outside the repository. Search the memory vault for known gotchas. Send objections back to the same conversation, still read-only. After two rounds without agreement, stop and put both positions to the user.
     4. Implement with the command from the table and the text "The plan is approved. Implement it. Do not commit."
     5. Review `git diff` yourself. Run the project's tests and linters from your own terminal: a headless agent may be allowed to edit files while its shell commands are denied. Send findings back to the same conversation.
@@ -194,9 +204,7 @@ _: {
 
     - Never pass a flag that turns off permission checks or the sandbox: `--dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `--dangerously-bypass-approvals-and-sandbox`, `-s danger-full-access`.
     - Never export a provider API key into the command. With `ANTHROPIC_API_KEY` set, Claude Code's print mode bills the API account instead of the signed-in plan.
-    - Each agent loads its own instructions and project memory. Give it the task and the acceptance criteria, not your memory or this skill.
     - A run can end without an error and still have done less than asked. Read the diff, and for Claude Code `permission_denials`, not only the summary.
     - "Continue the latest" picks the most recent conversation for that directory. If the user may have used the agent there in between, resume by ID instead.
-    - One task per conversation. Start a new one for unrelated work, so plans do not bleed into each other.
   '';
 }

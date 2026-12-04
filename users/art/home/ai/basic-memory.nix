@@ -143,6 +143,6 @@ in
 
     ## Built-in memory or the vault
 
-    Your built-in memory is for facts about you and this setup: how the user wants you to work, your own tools, and corrections to your behaviour. A fact that would help another agent, or would still be true without you, goes to the vault as a draft and not into built-in memory.
+    Built-in memory holds only what concerns you: how the user wants you to work, your own tools, and corrections to your behaviour. Anything another agent could use goes to the vault under the rules above, never into built-in memory.
   '';
 }
