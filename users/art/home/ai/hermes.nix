@@ -12,8 +12,8 @@ _: {
       # Default true lets Hermes refresh Claude Code's and Codex CLI's OAuth
       # tokens, which invalidates their own copies.
       auth.adopt_external_logins = false;
-      # Temporarily cleared on purpose. Kept explicit so activation replaces
-      # the list already in the mutable config.yaml instead of leaving it.
+      # Explicit, so activation replaces any list left in the mutable
+      # config.yaml.
       approvals.deny = [ ];
       # The settings type replaces lists instead of joining them, so every
       # auto-loaded skill is named here, whichever file defines it.
