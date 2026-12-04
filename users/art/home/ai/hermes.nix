@@ -1,5 +1,10 @@
-_: {
+{ lib, ... }:
+{
   programs.hermes-agent.enable = true;
+
+  # PrivateTmp puts a user service in a user namespace where root-owned files
+  # appear as nobody, so OpenSSH rejects the store-linked ~/.ssh/config.
+  systemd.user.services.hermes-agent.Service.PrivateTmp = lib.mkForce false;
 
   services.hermes-agent = {
     enable = true;
