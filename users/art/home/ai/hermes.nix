@@ -111,9 +111,9 @@
 
     ## Open a new session
 
-    Only when the user asks for one, or no agent covers the project.
+    When the user asks for one, or when the session is resolved and no agent covers the project. Say which pane you opened.
 
-    1. Create a tab without taking focus and read the pane ID from `.result.root_pane.pane_id`. Use the workspace the user names, or the `workspace_id` of an agent already in that repository; with neither, ask:
+    1. Create a tab without taking focus and read the pane ID from `.result.root_pane.pane_id`. Use the workspace the user names, or the `workspace_id` of an agent already in that repository; with neither, the workspace of your own pane, and if you cannot tell which that is, ask:
 
        ```
        herdr tab create --workspace <workspace_id> --cwd <repository> --no-focus
@@ -178,7 +178,7 @@
     1. Pick the agent: the one the user names, otherwise the one already running in the repository, otherwise Claude Code. A different model family finds partly different errors; if the agent runs on yours, say so in the report.
     2. Resolve the Herdr session, find the agent and prompt it by following the `herdr-agent-relay` skill. For a build, send the steps as prompts ("plan only, change nothing", then "the plan is approved, implement it, do not commit").
     3. Wherever that skill says to ask, ask. Headless is not a way around an unresolved session or a busy, blocked or ambiguous pane.
-    4. Go headless only when the session is resolved and a successful listing shows no agent of that kind in the repository: load `references/headless.md` with `skill_view` and follow it.
+    4. When the session is resolved and a successful listing shows no agent of that kind in the repository, open one as that skill sets out and prompt it. Go headless only when the user asks for it: load `references/headless.md` with `skill_view` and follow it.
 
     ## Pitfalls
 
