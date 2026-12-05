@@ -20,6 +20,9 @@
       # Explicit, so activation replaces any list left in the mutable
       # config.yaml.
       approvals.deny = [ ];
+      # Unset, the cap is derived from memory (up to 8 workers), so several
+      # tickets assigned at once would drain the subscription's usage window.
+      kanban.max_in_progress = 1;
       # The settings type replaces lists instead of joining them, so every
       # auto-loaded skill is named here, whichever file defines it.
       skills.auto_load = [
@@ -70,7 +73,7 @@
 
     ## Find the agent
 
-    - List the agents of the resolved session with `herdr agent list`. Each entry has its kind in `agent`. Targets are a pane ID such as `w1:p1` or a unique agent name. Parse IDs from the JSON, never from examples or sidebar order.
+    - List the agents of the resolved session with `herdr agent list`. Each entry has its kind in `agent`, its state in `agent_status` and its directory in `cwd`. Targets are a pane ID such as `w1:p1` or a unique agent name. Parse IDs from the JSON, never from examples or sidebar order.
     - Route only to a project or named agent the request identifies. A repository name is enough when exactly one agent of the requested kind matches that checkout. When the request names no kind and one agent of any kind matches, use it. With several candidates, ask which one. Never route by the focused or last-used pane, and never to your own pane.
     - Confirm the target with `herdr agent get <target>`: the agent kind, its working directory and its status.
 
@@ -85,10 +88,10 @@
        ```
 
        On the composer line, text that follows `^[[2m` (the dim attribute) is a suggestion and does not block you; text without it is the user's draft. Never submit a suggestion as if the user had written it.
-    2. Submit with a timeout in milliseconds, and give the terminal call a slightly longer one:
+    2. Submit with a Herdr timeout in milliseconds that ends before the terminal call's own. The terminal tool runs a call in the foreground for at most 600 seconds, so set that and give Herdr less:
 
        ```
-       herdr agent prompt <target> "<text>" --wait --timeout 600000
+       herdr agent prompt <target> "<text>" --wait --timeout 570000
        ```
 
        Without `--timeout` the wait has no end once the agent starts working. The wait follows the agent's state, not one turn. For an inspection request, tell the agent in the prompt to change nothing.
@@ -99,7 +102,7 @@
        ```
 
        If a larger read still does not show the whole reply, ask the agent to write it as Markdown in a temporary directory and answer with the path, then read that file. This is a fallback, not the first request.
-    4. On `timeout`, `agent_prompt_stalled` or any unclear result, inspect with `agent get` and `agent read` before doing anything else. The prompt may have been delivered, and sending it again duplicates the work. Until a read shows it did not arrive, do not send it again: not to this pane, not to another agent, not headless.
+    4. On `timeout`, `agent_prompt_stalled` or any unclear result, inspect with `agent get` and `agent read` before doing anything else. The prompt may have been delivered, and sending it again duplicates the work. Until a read shows it did not arrive, do not send it again: not to this pane, not to another agent, not headless. If the agent is still `working`, the prompt arrived: wait again with `herdr agent wait <target> --timeout 570000`.
     5. `agent_blocked` means a permission or question dialog is waiting. It is the user's to answer.
     6. Before relaying claims about a repository's state, confirm the staged, unstaged and untracked facts with read-only Git in that checkout.
 
@@ -107,13 +110,13 @@
 
     Only when the user asks for one, or no agent covers the project.
 
-    1. Create a tab in the project's workspace without taking focus, and read the pane ID from `.result.root_pane.pane_id`:
+    1. Create a tab without taking focus and read the pane ID from `.result.root_pane.pane_id`. Use the workspace the user names, or the `workspace_id` of an agent already in that repository; with neither, ask:
 
        ```
        herdr tab create --workspace <workspace_id> --cwd <repository> --no-focus
        ```
 
-    2. Start the agent in that pane. The command returns once the agent is ready for input, and the agent's own arguments go after `--`:
+    2. Start the agent in that pane. The command returns once the agent is ready for input, and the agent's own arguments go after `--`. `agent_not_ready` means a startup dialog is waiting, and it is the user's to answer:
 
        ```
        herdr agent start <name> --kind <kind> --pane <pane_id> -- <agent-args>
@@ -123,10 +126,8 @@
 
     ## Never
 
-    - Run a command that changes state yourself because the agent is busy, blocked or missing. Changes go to the agent, as the `builder-delegation` skill sets out.
     - Clear a draft or answer a permission prompt on the user's behalf.
     - Stop a Herdr server, or close a pane, tab or workspace you did not create.
-    - Resubmit a prompt, here or by another route, before a read shows the first one did not arrive.
   '';
 
   xdg.dataFile."hermes/skills/builder-delegation/SKILL.md".text = ''
@@ -137,7 +138,7 @@
 
     # Builder delegation
 
-    You are the operator: you advise, scope the work, hand it to a builder agent, review what comes back and verify it. The builder does the heavy thinking, the building and every change. For changes you are the user's interface to the builder, not a second pair of hands.
+    You are the operator, and the builder is the brain: it does the heavy thinking, the building and every change. Your craft is driving it well. You advise the user, scope the work, write the prompt that gets the right result, review what comes back and verify it by the shortest check that settles the question. For changes you are the user's interface to the builder, not a second pair of hands.
 
     ## When to use
 
@@ -156,7 +157,7 @@
 
     ## Shape of each kind
 
-    - **Build** is a loop: the builder plans without changing anything, you review the plan against the request, the builder implements without committing, you review the diff and run the tests, then report what changed and where you and the builder disagreed. After two rounds without agreement on a plan, put both positions to the user. For a change of a few lines in one file, skip the plan.
+    - **Build** is a loop: the builder plans without changing anything, you review the plan against the request, the builder implements without committing, you review the diff and run the tests that cover it, then report what changed and where you and the builder disagreed. After two rounds without agreement on a plan, put both positions to the user. For a change of a few lines in one file, skip the plan.
     - **Investigate** and **Research** are read-only. Send one prompt that states the question, says "change nothing", and asks for findings with their evidence: the commands run and their output, file paths with line numbers, or sources with links. Headless, use the plan command. Before you relay a conclusion, check the claims it rests on yourself with read-only commands, and say which ones you checked.
     - **Change** is prepared, approved and run in three separate steps:
       1. The builder prepares the exact command, what it will alter and its rollback. You check that against the request and put all three to the user.
@@ -172,11 +173,7 @@
     1. Pick the agent: the one the user names, otherwise the one already running in the repository, otherwise Claude Code. A different model family finds partly different errors; if the agent runs on yours, say so in the report.
     2. Resolve the Herdr session, find the agent and prompt it by following the `herdr-agent-relay` skill. For a build, send the steps as prompts ("plan only, change nothing", then "the plan is approved, implement it, do not commit").
     3. Wherever that skill says to ask, ask. Headless is not a way around an unresolved session or a busy, blocked or ambiguous pane.
-    4. Use the headless procedure only when the session is resolved and a successful listing shows no agent of that kind in the repository.
-
-    ## Headless procedure
-
-    Only under the last rule above. Load `references/headless.md` with `skill_view` and follow it.
+    4. Go headless only when the session is resolved and a successful listing shows no agent of that kind in the repository: load `references/headless.md` with `skill_view` and follow it.
 
     ## Pitfalls
 
@@ -187,7 +184,7 @@
   xdg.dataFile."hermes/skills/builder-delegation/references/headless.md".text = ''
     # Headless procedure
 
-    Run every command through the terminal tool with `workdir` set to the repository root and a timeout of at least 600 seconds.
+    Run every command through the terminal tool with `workdir` set to the repository root and a timeout of 600 seconds, the foreground limit. A longer one turns the call into a background process.
 
     | Agent | Plan, no file edits | Implement in the same conversation |
     |---|---|---|
@@ -200,8 +197,8 @@
     2. Plan with the command from the table, giving the task, its acceptance criteria and "change nothing": plan mode blocks file edits, not shell commands. In Claude Code's JSON output, read `result` (the plan), `session_id` and `permission_denials` from the object whose `type` is `result`, whether it is printed alone or inside an array.
     3. Review the plan against the request before any code is written: missing cases, scope beyond the request, commands that touch anything outside the repository. Search the memory vault for known gotchas. Send objections back to the same conversation, still read-only. After two rounds without agreement, stop and put both positions to the user.
     4. Implement with the command from the table and the text "The plan is approved. Implement it. Do not commit."
-    5. Review `git diff` yourself. Run the project's tests and linters from your own terminal: a headless agent may be allowed to edit files while its shell commands are denied. Send findings back to the same conversation.
-    6. Report what changed, what you ran, and where you and the agent disagreed. A commit or push happens only when the user asks, and the builder makes it.
+    5. Review `git diff` yourself. Run the tests and linters that cover the change from your own terminal: a headless agent may be allowed to edit files while its shell commands are denied. Send findings back to the same conversation.
+    6. Report what changed, what you ran, and where you and the agent disagreed. A commit or push is a change: it waits for the user to ask and goes to an attended session, as the skill sets out.
 
     For a change of a few lines in one file, skip steps 2 and 3 and start a fresh conversation at step 4.
 
