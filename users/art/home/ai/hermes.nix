@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
 {
   programs.hermes-agent.enable = true;
 
@@ -9,6 +9,9 @@
   services.hermes-agent = {
     enable = true;
     gateway.enable = true;
+    # The gateway starts each Kanban worker with systemd-run, which the unit's
+    # PATH does not otherwise carry.
+    extraPackages = [ pkgs.systemd ];
     settings = {
       model = {
         provider = "openai-codex";
@@ -166,6 +169,8 @@
 
       Afterwards, verify the result with read-only commands and report what you checked. A change needs an attended builder session: headless runs are for planning and file edits. If no session is available, open one through the `herdr-agent-relay` skill or hand the command to the user. Never run it yourself.
 
+    Every review, of a plan, a diff or a finding, asks the same three things: does it do what was asked, does it do anything that was not asked, and does the evidence show it works.
+
     ## Choosing the agent and the route
 
     The user keeps long-lived agent sessions in Herdr, grouped into named Herdr sessions. A running session already knows the project, so prefer it over a cold start.
@@ -195,7 +200,7 @@
 
     1. Check `git status` and the current branch. If the tree has unrelated changes, say so before starting.
     2. Plan with the command from the table, giving the task, its acceptance criteria and "change nothing": plan mode blocks file edits, not shell commands. In Claude Code's JSON output, read `result` (the plan), `session_id` and `permission_denials` from the object whose `type` is `result`, whether it is printed alone or inside an array.
-    3. Review the plan against the request before any code is written: missing cases, scope beyond the request, commands that touch anything outside the repository. Search the memory vault for known gotchas. Send objections back to the same conversation, still read-only. After two rounds without agreement, stop and put both positions to the user.
+    3. Review the plan before any code is written, and look for commands that touch anything outside the repository. Search the memory vault for known gotchas. Send objections back to the same conversation, still read-only. After two rounds without agreement, stop and put both positions to the user.
     4. Implement with the command from the table and the text "The plan is approved. Implement it. Do not commit."
     5. Review `git diff` yourself. Run the tests and linters that cover the change from your own terminal: a headless agent may be allowed to edit files while its shell commands are denied. Send findings back to the same conversation.
     6. Report what changed, what you ran, and where you and the agent disagreed. A commit or push is a change: it waits for the user to ask and goes to an attended session, as the skill sets out.
