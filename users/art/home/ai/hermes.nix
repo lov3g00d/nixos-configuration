@@ -111,7 +111,7 @@
 
     ## Open a new session
 
-    When the user asks for one, or when the session is resolved and no agent covers the project. Say which pane you opened.
+    When the user asks for one, or when the session is resolved and no agent of the requested kind is in the repository. Say which pane you opened.
 
     1. Pick the workspace: the one the user names, otherwise the one an agent in that repository already uses, your own pane included. Create a tab there without taking focus:
 
@@ -127,13 +127,13 @@
 
        Either command returns the pane ID in `.result.root_pane.pane_id`.
 
-    2. Start the agent in that pane. The command returns once the agent is ready for input, and the agent's own arguments go after `--`. `agent_not_ready` means a startup dialog is waiting, and it is the user's to answer:
+    2. Start the agent in that pane. The command returns once the agent is ready for input, and the agent's own arguments go after `--`. `<name>` is lowercase letters, digits, `-` or `_`, starts with a letter, is at most 32 characters and is unique among live agents. `agent_not_ready` means a startup dialog is waiting, and it is the user's to answer:
 
        ```
        herdr agent start <name> --kind <kind> --pane <pane_id> -- <agent-args>
        ```
 
-    3. To carry an earlier conversation forward, pass the arguments from the table. Fork when the source conversation must stay as it is; Antigravity has no fork, so say that continuing will add to the original. A fork copies the conversation, not the repository. Use a separate worktree for writing tasks when the checkout has pending changes or another agent may be editing it.
+    3. To carry an earlier conversation forward, pass the arguments from the table. Fork when the source conversation must stay as it is; Antigravity has no fork, so say that continuing will add to the original. A fork copies the conversation, not the repository.
 
     ## Never
 
@@ -164,7 +164,9 @@
 
     Your own terminal is for read-only commands. Before you run one, ask whether it could alter anything beyond your own state: files in a repository, a system service, a remote resource, shared history. If it could, or you are not sure, it is the builder's to run. Starting or prompting a builder, and running a project's tests and linters, are the exceptions.
 
-    In cron jobs, Kanban workers and any other unattended run, do read-only work yourself and leave every change for a session the user is present in.
+    Other skills describe how a task is done, not who does it. Where one tells you to edit, commit, push, install or apply, that step is the builder's.
+
+    In cron jobs, Kanban workers and any other unattended run, do read-only work yourself and leave every build and every change for a session the user is present in. Ticket comments and vault drafts under the vault rules are not changes.
 
     ## Shape of each kind
 
@@ -175,7 +177,7 @@
       2. The decision is the user's. You never approve a change, and an earlier approval does not cover a later or different command.
       3. When the user tells you to go ahead ("apply it", "run it", "ship it"), that is an instruction to relay, not to execute. Send the approval and the exact command to the same builder conversation and let the builder run it. Any permission prompt it raises is the user's to answer.
 
-      Afterwards, verify the result with read-only commands and report what you checked. A change needs an attended builder session: headless runs are for planning and file edits. If no session is available, open one through the `herdr-agent-relay` skill or hand the command to the user. Never run it yourself.
+      Afterwards, verify the result with read-only commands and report what you checked. A change needs an attended builder session: headless runs are for planning and file edits. If no builder is running, open one as the `herdr-agent-relay` skill sets out, or hand the command to the user. Never run it yourself.
 
     Every review, of a plan, a diff or a finding, asks the same three things: does it do what was asked, does it do anything that was not asked, and does the evidence show it works.
 
@@ -192,6 +194,7 @@
 
     - Each agent loads its own instructions and project memory. Give it the objective, the scope limits, what is already known or ruled out, the acceptance criteria and the form of the answer, not your memory or this skill.
     - One task per conversation. Start a new one for unrelated work, so plans do not bleed into each other.
+    - Before a build in a checkout with uncommitted changes, or one another agent may be editing, ask the user: in place, or in a separate worktree. The builder creates the worktree.
   '';
 
   xdg.dataFile."hermes/skills/builder-delegation/references/headless.md".text = ''
