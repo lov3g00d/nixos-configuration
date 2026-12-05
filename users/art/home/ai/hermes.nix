@@ -65,7 +65,7 @@
     Take the first rule that applies:
 
     1. A session the user names is the only one to use, even when the current one also has a match.
-    2. The current session, when an agent there matches the repository.
+    2. The current session, when an agent there matches the repository. Your own pane counts: when the listing shows it in that repository, you are in the project's session, even with no builder there yet.
     3. A session the user has already tied to this repository, in this conversation or in that repository's project instructions. Never infer one from session names or paths, and never list agents in other sessions to find it.
     4. Otherwise the scope is unresolved. Ask which session, and start nothing until answered.
 
@@ -113,11 +113,19 @@
 
     When the user asks for one, or when the session is resolved and no agent covers the project. Say which pane you opened.
 
-    1. Create a tab without taking focus and read the pane ID from `.result.root_pane.pane_id`. Use the workspace the user names, or the `workspace_id` of an agent already in that repository; with neither, the workspace of your own pane, and if you cannot tell which that is, ask:
+    1. Pick the workspace: the one the user names, otherwise the one an agent in that repository already uses, your own pane included. Create a tab there without taking focus:
 
        ```
        herdr tab create --workspace <workspace_id> --cwd <repository> --no-focus
        ```
+
+       With neither, the project gets its own workspace, labelled with the repository's name. Reuse one with that label from `herdr workspace list`, or create it:
+
+       ```
+       herdr workspace create --cwd <repository> --label <name> --no-focus
+       ```
+
+       Either command returns the pane ID in `.result.root_pane.pane_id`.
 
     2. Start the agent in that pane. The command returns once the agent is ready for input, and the agent's own arguments go after `--`. `agent_not_ready` means a startup dialog is waiting, and it is the user's to answer:
 
