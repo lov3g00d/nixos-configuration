@@ -60,7 +60,7 @@
 
     ## Resolve the session
 
-    Herdr runs one server per named session, and the user keeps one per client or area of work. A `herdr` command talks to the session of the pane it runs in, whatever the working directory: changing directory does not change the session. Outside a Herdr pane an unqualified command may fall back to the `default` session. That is not evidence of the project's session, so rule 2 does not apply there: use a named session or a known mapping.
+    Herdr runs one server per named session, and the user keeps one per client or area of work. Changing directory does not change the session a `herdr` command reaches. Your terminal does not carry your pane's environment, so an unqualified command may reach the `default` session whichever session you are in. Judge by the listing, not by environment variables: when it shows your own pane, a `hermes` agent whose `cwd` is your working directory, that session is yours. When it does not, what you reached is not evidence of the project's session and rule 2 does not apply: use a named session or a known mapping.
 
     Take the first rule that applies:
 
@@ -193,8 +193,9 @@
     ## Pitfalls
 
     - Each agent loads its own instructions and project memory. Give it the objective, the scope limits, what is already known or ruled out, the acceptance criteria and the form of the answer, not your memory or this skill.
+    - The brief carries what the user asked for. A requirement you think is missing goes to the user as a question, not into the brief.
     - One task per conversation. Start a new one for unrelated work, so plans do not bleed into each other.
-    - Before a build in a checkout with uncommitted changes, or one another agent may be editing, ask the user: in place, or in a separate worktree. The builder creates the worktree.
+    - Before a build that touches files with uncommitted changes, or in a checkout another agent may be editing, ask the user: in place, or in a separate worktree. The builder creates the worktree.
   '';
 
   xdg.dataFile."hermes/skills/builder-delegation/references/headless.md".text = ''
