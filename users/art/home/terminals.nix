@@ -1,8 +1,8 @@
 { pkgs, ... }:
 let
   commonSettings = {
-    font = "Hack Nerd Font";
-    fontSize = 14;
+    font = "JetBrainsMonoNL Nerd Font Mono";
+    fontSize = 12;
     opacity = 0.80;
     padding = 8;
     scrollback = 1000000;

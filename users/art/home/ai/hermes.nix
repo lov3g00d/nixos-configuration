@@ -26,6 +26,9 @@
       # Unset, the cap is derived from memory (up to 8 workers), so several
       # tickets assigned at once would drain the subscription's usage window.
       kanban.max_in_progress = 1;
+      # The module defaults this to workingDirectory, and an absolute path
+      # overrides the CLI's launch directory, which breaks /diff.
+      terminal.cwd = ".";
       # The settings type replaces lists instead of joining them, so every
       # auto-loaded skill is named here, whichever file defines it.
       skills.auto_load = [

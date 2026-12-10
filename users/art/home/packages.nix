@@ -103,7 +103,6 @@
     gcc
     gnumake
     dbeaver-bin
-    pgadmin4-desktopmode
 
     # Fonts
     nerd-fonts.hack
