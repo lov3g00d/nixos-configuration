@@ -24,8 +24,8 @@ let
         s = toString n;
       in
       [
-        (lib.nameValuePair "Mod+${s}" "workspace-switch ${s}")
-        (lib.nameValuePair "Mod+Shift+${s}" "window-move-to-workspace ${s}")
+        (lib.nameValuePair "Mod+${s}" "workspace-switch --index ${s}")
+        (lib.nameValuePair "Mod+Shift+${s}" "window-move-to-workspace --index ${s}")
       ]
     ) (lib.range 1 5)
   );

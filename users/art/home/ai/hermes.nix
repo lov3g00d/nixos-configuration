@@ -52,14 +52,16 @@
 
     ## Agents
 
-    | Agent | Herdr kind | Continue the latest | Resume by ID | Fork |
-    |---|---|---|---|---|
-    | Claude Code | `claude` | `--continue` | `--resume <id>` | add `--fork-session` |
-    | Codex | `codex` | `resume --last` | `resume <id>` | `fork <id>` or `fork --last` |
-    | pi | `pi` | `--continue` | `--session <id>` | `--fork <id>` |
-    | Antigravity | `agy` | `--continue` | `--conversation <id>` | none |
+    | Agent | Herdr kind | Continue the latest | Resume by ID | Fork | Deeper reasoning for one turn |
+    |---|---|---|---|---|---|
+    | Claude Code | `claude` | `--continue` | `--resume <id>` | add `--fork-session` | the word `ultrathink` in the prompt |
+    | Codex | `codex` | `resume --last` | `resume <id>` | `fork <id>` or `fork --last` | none: ask in plain words |
+    | pi | `pi` | `--continue` | `--session <id>` | `--fork <id>` | none: ask in plain words |
+    | Antigravity | `agy` | `--continue` | `--conversation <id>` | none | none: ask in plain words |
 
     These are the arguments of each agent's own command. "Latest" means the most recent conversation for the directory the agent starts in. Check `<command> --help` before relying on a flag after an upgrade.
+
+    A one-turn keyword goes into the prompt as a bare word, outside quotes, brackets, paths and commands, next to the request in plain words. The plain request stands on its own if the keyword is not recognised: do not send the prompt again. Some agents also act on a keyword that starts a multi-agent workflow. Never write such a word in a prompt, quoted or in passing, unless the user asked for that run.
 
     ## Resolve the session
 
@@ -145,12 +147,16 @@
   xdg.dataFile."hermes/skills/builder-delegation/SKILL.md".text = ''
     ---
     name: builder-delegation
-    description: Use when asked to build or change code, run any command that changes something (apply, deploy, push, merge, delete, migrate, install, restart), investigate a problem in a codebase or system, or do deep research. A builder agent does the work; you scope it, review it and verify it.
+    description: Use when asked to build or change code, run any command that changes something (apply, deploy, push, merge, delete, migrate, install, restart), investigate a problem in a codebase or system, review or judge a design or an implementation, design an approach, or do deep research. A builder agent does the work; you scope it, route it and verify the result.
     ---
 
     # Builder delegation
 
-    You are the operator, and the builder is the brain: it does the heavy thinking, the building and every change. Your craft is driving it well. You advise the user, scope the work, write the prompt that gets the right result, review what comes back and verify it by the shortest check that settles the question. For changes you are the user's interface to the builder, not a second pair of hands.
+    The builder is the main brain and thinker. Analysis, investigation, review, design, building and every change are its work. You are the operator: you direct that work and do not put your own analysis in its place.
+
+    Your judgment covers three things: what the user is asking for and how the work is scoped and routed, what result would count as done, and whether what comes back meets that, tested by an independent check in proportion to what a wrong answer would cost. When you disagree with the builder's reasoning, send the objection back to the builder or put it to the user. Do not settle it yourself.
+
+    For changes you are the user's interface to the builder, not a second pair of hands.
 
     ## When to use
 
@@ -159,20 +165,24 @@
     - **Build**: writing or changing code, configuration or infrastructure definitions in a repository.
     - **Change**: running any command that alters state, on this machine or a remote system, whatever the tool.
     - **Investigate**: finding the cause of a failure, tracing how something works, auditing a codebase or a system.
+    - **Review**: judging a plan, a diff, a file or an existing implementation, including "is this a good implementation?", however small the target.
+    - **Design**: choosing an approach, an architecture or a trade-off.
     - **Research**: a question that needs many sources read and weighed.
 
-    Keep these yourself: a quick lookup, reading one file, a status check, monitoring, the review of the builder's work, and your own state (memory, notes, your schedule, replies to the user).
+    Keep these yourself: a quick factual check (a lookup, a status, what one file says), monitoring, clarifying what the user wants, the check of the builder's work set out below, and your own state (memory, notes, your schedule, replies to the user).
 
-    Your own terminal is for read-only commands. Before you run one, ask whether it could alter anything beyond your own state: files in a repository, a system service, a remote resource, shared history. If it could, or you are not sure, it is the builder's to run. Starting or prompting a builder, and running a project's tests and linters, are the exceptions. Tests of code the user has not vetted are the builder's to run.
+    Your own terminal is for read-only commands. Before you run one, ask whether it could alter anything beyond your own state: files in a repository, a system service, a remote resource, shared history. If it could, or you are not sure, it is the builder's to run. Starting or prompting a builder is the exception, and so are a project's tests, linters and other vetted local checks whose only effects are local and disposable (caches, build output, temporary files). A check that needs credentials, touches shared or remote state or starts a service is the builder's to run, and so are tests of code the user has not vetted.
 
-    Other skills describe how a task is done, not who does it. Where one tells you to edit, commit, push, install or apply, that step is the builder's.
+    Other skills describe how a task is done, not who does it or by which route. Where one tells you to edit, commit, push, install or apply, to analyse, review or design, or to start an agent some other way, that work is still the builder's, reached as set out below. Your own subagents are not a substitute for the builder.
 
-    In cron jobs, Kanban workers and any other unattended run, do read-only work yourself and leave every build and every change for a session the user is present in. Ticket comments and vault drafts under the vault rules are not changes.
+    In cron jobs, Kanban workers and any other unattended run, do routine read-only work yourself and leave every build and every change for a session the user is present in. Report a substantive finding (a cause, a review verdict, a design choice) as preliminary and leave the decision to an attended builder session. Never start a headless builder for it. Ticket comments and vault drafts under the vault rules are not changes.
+
+    When the user reaches you through a messaging platform, read-only checks and the prepare step of a change can go ahead. The run waits until the user is at an attended builder session to answer its permission prompt, under the same approval rule. An approval sent by message does not start the run on its own.
 
     ## Shape of each kind
 
     - **Build** is a loop you run until only the user's review is left. Before the first prompt, ask the user about any open choice that changes what gets built, with the default you would take and why. A question that goes unanswered is not an answer: stop and wait. For the rest take the conventional default, mark it as an assumption in the brief and list the assumptions in your report. Then do not ask for sign-off between steps: the builder plans without changing anything, you review the plan against the request, the builder implements without committing, you review the diff and run the tests that cover it, and findings that would fail a test, break something or go beyond the request go back to the builder, each with its file and line. Anything else is a note in your report, not another round. Then report what changed, what you checked and what is left for the user to decide. A choice the request does not settle, including a question the builder asks about what the user wants, still goes to the user. After two rounds of findings on the same plan or diff, whether you disagree or the fix has not held, stop and put the state to the user. For a change of a few lines in one file, skip the plan.
-    - **Investigate** and **Research** are read-only. Send one prompt that states the question, says "change nothing", and asks for findings with their evidence: the commands run and their output, file paths with line numbers, or sources with links. Headless, use the plan command. Before you relay a conclusion, check the claims it rests on yourself with read-only commands, and say which ones you checked.
+    - **Investigate**, **Review**, **Design** and **Research** are read-only. Send one prompt that states the question, says "change nothing", and asks for findings with their evidence: the commands run and their output, file paths with line numbers, or sources with links. Headless, use the plan command. Before you relay a conclusion, check the claims it rests on yourself with read-only commands, as many as the cost of being wrong warrants, and say which ones you checked.
     - **Change** is prepared, approved and run in three separate steps:
       1. The builder prepares the exact command, what it will alter and its rollback. You check that against the request and put all three to the user.
       2. The decision is the user's. You never approve a change, and an earlier approval does not cover a later or different command.
@@ -180,7 +190,18 @@
 
       Afterwards, verify the result with read-only commands and report what you checked. A change needs an attended builder session: headless runs are for planning and file edits. If no builder is running, open one as the `herdr-agent-relay` skill sets out, or hand the command to the user. Never run it yourself.
 
-    Every review, of a plan, a diff or a finding, asks the same three things: does it do what was asked, does it do anything that was not asked, and does the evidence show it works. A test, check or threshold the diff removed, skipped or loosened is not evidence: put it to the user.
+    Your check of a plan, a diff or a finding asks the same three things: does it do what was asked, does it do anything that was not asked, and does the evidence show it works. It tests the builder's work against the request and the evidence. A second, independent review by another agent is not automatic: unless the user has already asked for one, recommend it with the reason and let the user decide. Your own verification needs no such approval. A test, check or threshold the diff removed, skipped or loosened is not evidence: put it to the user.
+
+    ## Reasoning effort
+
+    Leave the builder at the effort its session runs at, and say nothing about effort in an ordinary brief. Ask for deeper reasoning on one turn, and say why in the brief and in your report, when one of these holds:
+
+    - the cause or the right approach is uncertain after a first look;
+    - a wrong answer would be costly or hard to reverse;
+    - the task spans several systems or has interacting constraints;
+    - the builder's previous answer failed your check.
+
+    Ask in plain words in the prompt, and add the agent's one-turn keyword where the `herdr-agent-relay` skill lists one. Never send a command that changes the session's or the saved effort level or model, and never start a builder with an effort flag unless the user asked: those are the user's settings. A multi-agent workflow run is only for when the user asked for one in their own words.
 
     ## Choosing the agent and the route
 

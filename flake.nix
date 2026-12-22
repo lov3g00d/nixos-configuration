@@ -39,6 +39,10 @@
     # autoUpgrade overrides nixpkgs, so following would rebuild the whole
     # Python closure from source on every bump.
     hermes-agent.url = "github:NousResearch/hermes-agent";
+    luciole = {
+      url = "github:noctalia-dev/luciole";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -54,6 +58,7 @@
       niri,
       awsvpnclient,
       hermes-agent,
+      luciole,
       ...
     }:
     let
@@ -70,6 +75,7 @@
           niri.nixosModules.niri
           lanzaboote.nixosModules.lanzaboote
           awsvpnclient.nixosModules.default
+          luciole.nixosModules.default
           home-manager.nixosModules.home-manager
           { nixpkgs.overlays = [ niri.overlays.niri ]; }
           {

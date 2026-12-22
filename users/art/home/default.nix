@@ -99,5 +99,18 @@
       };
   };
 
+  # Per-desktop lists, so the GNOME recovery session keeps Nautilus.
+  xdg.configFile =
+    let
+      folders.text = ''
+        [Default Applications]
+        inode/directory=dev.noctalia.luciole.desktop
+      '';
+    in
+    {
+      "umbriel-mimeapps.list" = folders;
+      "niri-mimeapps.list" = folders;
+    };
+
   programs.welcome.enable = true;
 }
