@@ -1,10 +1,62 @@
-{ lib, pkgs, ... }:
+{
+  lib,
+  options,
+  pkgs,
+  ...
+}:
 {
   programs.hermes-agent.enable = true;
 
   # PrivateTmp puts a user service in a user namespace where root-owned files
   # appear as nobody, so OpenSSH rejects the store-linked ~/.ssh/config.
   systemd.user.services.hermes-agent.Service.PrivateTmp = lib.mkForce false;
+
+  # The locked sounddevice wheel looks PortAudio up with ctypes, which finds
+  # nothing on NixOS. The flake has no overlay hook, so the fix rides on the
+  # workspace overlay it builds from uv2nix.
+  services.hermes-agent.package = options.services.hermes-agent.package.default.override (prev: {
+    uv2nix = lib.recursiveUpdate prev.uv2nix {
+      lib.workspace.loadWorkspace =
+        args:
+        let
+          workspace = prev.uv2nix.lib.workspace.loadWorkspace args;
+        in
+        workspace
+        // {
+          mkPyprojectOverlay =
+            overlayArgs:
+            lib.composeExtensions (workspace.mkPyprojectOverlay overlayArgs) (
+              final: prev': {
+                sounddevice = prev'.sounddevice.overrideAttrs (old: {
+                  postInstall = (old.postInstall or "") + ''
+                    substituteInPlace "$out/${final.python.sitePackages}/sounddevice.py" \
+                      --replace-fail "_libname = _find_library(_libname)" \
+                        "_libname = '${final.pkgs.portaudio}/lib/libportaudio.so'"
+                  '';
+                });
+                # Voice mode and spoken replies start with the interactive CLI.
+                # voice.auto_tts would also change the gateway's default, and
+                # a realtime backend listens as soon as voice mode is on.
+                hermes-agent = prev'.hermes-agent.overrideAttrs (old: {
+                  postPatch = (old.postPatch or "") + ''
+                    substituteInPlace hermes_cli/cli_tui_mixin.py --replace-fail \
+                      '            logger.debug("wake-word startup skipped: %s", e)' \
+                      '            logger.debug("wake-word startup skipped: %s", e)
+                            try:
+                                import sys
+                                if sys.stdin.isatty() and sys.stdout.isatty() and not self._voice_realtime_config_enabled():
+                                    self._enable_voice_mode()
+                                    if self._voice_mode and not self._voice_tts:
+                                        self._toggle_voice_tts()
+                            except Exception as e:
+                                logger.debug("voice startup skipped: %s", e)'
+                  '';
+                });
+              }
+            );
+        };
+    };
+  });
 
   services.hermes-agent = {
     enable = true;
@@ -15,7 +67,7 @@
     settings = {
       model = {
         provider = "openai-codex";
-        default = "gpt-6.2-sol";
+        default = "gpt-6.3-astra";
       };
       # Default true lets Hermes refresh Claude Code's and Codex CLI's OAuth
       # tokens, which invalidates their own copies.
@@ -29,6 +81,14 @@
       # The module defaults this to workingDirectory, and an absolute path
       # overrides the CLI's launch directory, which breaks /diff.
       terminal.cwd = ".";
+      voice.thinking_sound = false;
+      tts = {
+        provider = "edge";
+        edge = {
+          voice = "en-US-AriaNeural";
+          speed = 1.15;
+        };
+      };
       # The settings type replaces lists instead of joining them, so every
       # auto-loaded skill is named here, whichever file defines it.
       skills.auto_load = [
