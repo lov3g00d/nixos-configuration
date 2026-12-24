@@ -34,9 +34,9 @@
                         "_libname = '${final.pkgs.portaudio}/lib/libportaudio.so'"
                   '';
                 });
-                # Voice mode and spoken replies start with the interactive CLI.
-                # voice.auto_tts would also change the gateway's default, and
-                # a realtime backend listens as soon as voice mode is on.
+                # Voice mode starts with the interactive CLI; spoken replies stay
+                # off until /voice tts. A realtime backend listens as soon as
+                # voice mode is on, so it is left alone.
                 hermes-agent = prev'.hermes-agent.overrideAttrs (old: {
                   postPatch = (old.postPatch or "") + ''
                     substituteInPlace hermes_cli/cli_tui_mixin.py --replace-fail \
@@ -46,8 +46,6 @@
                                 import sys
                                 if sys.stdin.isatty() and sys.stdout.isatty() and not self._voice_realtime_config_enabled():
                                     self._enable_voice_mode()
-                                    if self._voice_mode and not self._voice_tts:
-                                        self._toggle_voice_tts()
                             except Exception as e:
                                 logger.debug("voice startup skipped: %s", e)'
                   '';
@@ -277,6 +275,7 @@
     - The brief carries what the user asked for. The standard says how the work is done, and a marked assumption fills a gap the request left open; a new requirement you think is missing goes to the user as a question, not into the brief or a review finding.
     - One task per conversation. Start a new one for unrelated work, so plans do not bleed into each other.
     - Before a build that touches files with uncommitted changes, or in a checkout another agent may be editing, ask the user: in place, or in a separate worktree. The builder creates the worktree.
+    - For parallel work or an experiment, prefer a worktree of a repository the user has already trusted over a new repository, and reuse a suitable trusted repository for a recurring benchmark. Start fresh when sharing a repository would weaken isolation or make the runs less comparable. A worktree may still raise a trust prompt: any trust prompt is the user's to answer, and is never bypassed.
   '';
 
   xdg.dataFile."hermes/skills/builder-delegation/references/headless.md".text = ''

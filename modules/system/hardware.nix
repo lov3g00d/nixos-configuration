@@ -19,7 +19,13 @@
     settings.General.FastConnectable = true;
   };
 
+  systemd.sleep.settings.Sleep.HibernateDelaySec = "50min";
+
   services = {
+    logind.settings.Login = {
+      HandleLidSwitch = "suspend-then-hibernate";
+      HandleSuspendKey = "suspend-then-hibernate";
+    };
     fwupd.enable = true;
     earlyoom = {
       enable = true;
