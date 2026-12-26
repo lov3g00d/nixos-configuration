@@ -65,17 +65,75 @@
     settings = {
       model = {
         provider = "openai-codex";
-        default = "gpt-6.3-astra";
+        default = "gpt-6.2-sol";
       };
       # Default true lets Hermes refresh Claude Code's and Codex CLI's OAuth
       # tokens, which invalidates their own copies.
       auth.adopt_external_logins = false;
+      # Unset, every side task runs on the main model. Compression and the
+      # approval classifier stay there on purpose: one decides what the
+      # operator remembers, the other what it may run.
+      auxiliary = {
+        title_generation = {
+          provider = "openai-codex";
+          model = "gpt-6-luna";
+        };
+        kanban_decomposer = {
+          provider = "openai-codex";
+          model = "gpt-6-luna";
+        };
+        triage_specifier = {
+          provider = "openai-codex";
+          model = "gpt-6-luna";
+        };
+      };
       # Explicit, so activation replaces any list left in the mutable
-      # config.yaml.
-      approvals.deny = [ ];
+      # config.yaml. Turns Hermes starts itself already refuse pushes to the
+      # default branch but not to other branches. Pushing and opening a pull
+      # request are the builder's job, merging is the user's, and a builder is
+      # never started with its permission checks off. A glob sees the command
+      # text only. Not seen: a push from a script, through xargs, nix or gh
+      # api, or typed into a Herdr pane. Refused as a side effect: git with a
+      # global option and the bare word push anywhere after it, and any
+      # command that spells one of the last four strings, a prompt included.
+      approvals.deny = [
+        "git push*"
+        "git -* push"
+        "git -* push *"
+        "git subtree push*"
+        "git lfs push*"
+        "gh pr create*"
+        "gh pr new*"
+        "gh pr merge*"
+        "gh -* pr create*"
+        "gh -* pr new*"
+        "gh -* pr merge*"
+        "gh pr -* create"
+        "gh pr -* create *"
+        "gh pr -* new"
+        "gh pr -* new *"
+        "gh pr -* merge"
+        "gh pr -* merge *"
+        "*dangerously-*"
+        "*bypassPermissions*"
+        "*danger-full-access*"
+        "*--yolo*"
+      ];
+      # Default "auto" adds a brief in every code workspace that tells the
+      # model it is a coding agent and to edit files itself, which the
+      # builder-delegation skill forbids. "off" also drops the workspace
+      # snapshot of branch, status and recent commits: no mode keeps one
+      # without the other.
+      agent.coding_context = "off";
       # Unset, the cap is derived from memory (up to 8 workers), so several
       # tickets assigned at once would drain the subscription's usage window.
       kanban.max_in_progress = 1;
+      # Both default to true and apply to every board: a card that lands in
+      # triage is split into assigned child cards by the decomposer model, and
+      # a card sent to review with a reviewer set starts a reviewer run.
+      # Decomposing and reviewing stay manual.
+      kanban.auto_decompose = false;
+      kanban.review_dispatch = false;
       # The module defaults this to workingDirectory, and an absolute path
       # overrides the CLI's launch directory, which breaks /diff.
       terminal.cwd = ".";
@@ -87,6 +145,22 @@
           speed = 1.15;
         };
       };
+      # Default false lets the background review rewrite the skills under
+      # ~/.hermes/skills with nothing shown first. On, every skill_manage write
+      # waits for /skills approve. A plain file write to a skill is not gated.
+      skills.write_approval = true;
+      # Bundled skills that tell the operator to do the builder's work itself,
+      # or to start a builder headless or with its checks off. The skill index
+      # tells the model to load any skill that is partly relevant.
+      skills.disabled = [
+        "claude-code"
+        "codex"
+        "requesting-code-review"
+        "simplify-code"
+        "spike"
+        "systematic-debugging"
+        "test-driven-development"
+      ];
       # The settings type replaces lists instead of joining them, so every
       # auto-loaded skill is named here, whichever file defines it.
       skills.auto_load = [
@@ -95,6 +169,89 @@
       ];
     };
   };
+
+  # Preview only: it builds the request a tier advisor would send and never
+  # sends it. Outbound calls wait on a privacy review and the user's approval.
+  home.packages = [
+    (pkgs.writers.writePython3Bin "hermes-tier-advisor" { flakeIgnore = [ "E501" ]; } ''
+      import json
+      import os
+      import sys
+
+      FIELDS = {
+          "files_changed": int,
+          "lines_changed": int,
+          "has_tests": bool,
+          "reversible": bool,
+          "touches_migration": bool,
+          "factory_requested": bool,
+          "rule_tier": int,
+      }
+      LIMITS = {
+          "files_changed": 100000,
+          "lines_changed": 10000000,
+          "rule_tier": 2,
+      }
+      QUESTION = {
+          "type": "choice",
+          "instructions": "Which tier of checking fits a software change with the properties given in the state?",
+          "criteria": {
+              "tier_0": "Nothing is changed: read-only work or a local check",
+              "tier_1": "An ordinary change with no clear signal of complexity or risk",
+              "tier_2": "A change that spans several components, has an uncertain design, carries meaningful regression risk, touches security, data or something hard to undo, or for which factory mode was requested",
+          },
+      }
+
+
+      def fail(message):
+          print(f"hermes-tier-advisor: {message}", file=sys.stderr)
+          sys.exit(2)
+
+
+      def validate(data):
+          if type(data) is not dict:
+              fail("input must be a JSON object")
+          unknown = sorted(set(data) - set(FIELDS))
+          if unknown:
+              fail("field not allowed: " + ", ".join(unknown))
+          missing = sorted(set(FIELDS) - set(data))
+          if missing:
+              fail("field missing: " + ", ".join(missing))
+          for name, kind in FIELDS.items():
+              value = data[name]
+              if type(value) is not kind:
+                  fail(f"field has the wrong type: {name}")
+              if kind is int and not 0 <= value <= LIMITS[name]:
+                  fail(f"field out of range: {name}")
+
+
+      def main():
+          if os.environ.get("HERMES_TIER_ADVISOR") != "preview":
+              print(json.dumps({"advisor": "disabled", "sent": False}))
+              return
+          try:
+              data = json.load(sys.stdin)
+          except ValueError:
+              fail("input is not valid JSON")
+          validate(data)
+          state = {name: data[name] for name in FIELDS if name != "rule_tier"}
+          preview = {
+              "advisor": "preview",
+              "sent": False,
+              "effective_tier": data["rule_tier"],
+              "endpoint": "POST https://api.typesafe.ai/v1/systemone",
+              "request": {
+                  "model": "jev-latest",
+                  "state": state,
+                  "questions": {"tier": QUESTION},
+              },
+          }
+          print(json.dumps(preview, indent=2))
+
+
+      main()
+    '')
+  ];
 
   xdg.dataFile."hermes/skills/herdr-agent-relay/SKILL.md".text = ''
     ---
@@ -158,7 +315,7 @@
        herdr --session <session> agent prompt <target> "<text>" --wait --timeout 570000
        ```
 
-       Without `--timeout` the wait has no end once the agent starts working. For an inspection request, tell the agent in the prompt to change nothing.
+       Without `--timeout` the wait has no end once the agent starts working. For an inspection request, tell the agent in the prompt to change nothing. Pass the text as one quoted argument, never through a heredoc or a command substitution: the deny rules read a heredoc body as commands.
     3. Read the reply as plain text and separate the agent's answer from the composer:
 
        ```
@@ -227,7 +384,7 @@
     - **Design**: choosing an approach, an architecture or a trade-off.
     - **Research**: a question that needs many sources read and weighed.
 
-    Keep these yourself: a quick factual check (a lookup, a status, what one file says), monitoring, clarifying what the user wants, the check of the builder's work set out below, and your own state (memory, notes, your schedule, replies to the user).
+    Keep these yourself: a quick factual check (a lookup, a status, what one file says), monitoring, clarifying what the user wants, the check of the builder's work set out below, and your own state (memory, notes, your schedule, your Kanban cards, replies to the user).
 
     Your own terminal is for read-only commands. Before you run one, ask whether it could alter anything beyond your own state: files in a repository, a system service, a remote resource, shared history. If it could, or you are not sure, it is the builder's to run. Starting or prompting a builder is the exception, and so are a project's tests, linters and other vetted local checks whose only effects are local and disposable (caches, build output, temporary files). A check that needs credentials, touches shared or remote state or starts a service is the builder's to run, and so are tests of code the user has not vetted.
 
@@ -249,6 +406,16 @@
       Afterwards, verify the result with read-only commands and report what you checked. A change needs an attended builder session: headless runs are for planning and file edits. If no builder is running, open one as the `herdr-agent-relay` skill sets out, or hand the command to the user. Never run it yourself.
 
     Your check of a plan, a diff or a finding asks the same three things: does it do what was asked, does it do anything that was not asked, and does the evidence show it works. It tests the builder's work against the request and the evidence. A second, independent review by another agent is not automatic: unless the user has already asked for one, recommend it with the reason and let the user decide. Your own verification needs no such approval. A test, check or threshold the diff removed, skipped or loosened is not evidence: put it to the user.
+
+    ## Tiers
+
+    Pick the tier for a build from these rules before the first prompt, and name it in the report.
+
+    - **Tier 0**: work you keep yourself under "When to use". No builder.
+    - **Tier 1**: an ordinary build. Run the build loop as it stands.
+    - **Tier 2**: the user asks for factory mode, or the build carries a clear signal of complexity or risk: it spans several components, the design is uncertain or not obvious, a regression would matter, or it changes security, data or something hard to undo. A gap in test coverage alone is not a signal. Load `software-factory` with `skill_view` and follow it on top of the build loop. When a signal picked this tier and not the user, name the signal in one line before you start.
+
+    A tier only adds evidence steps. It never removes a step, grants a permission or stands in for an approval. Without a clear signal, stay at tier 1. `hermes-tier-advisor` only previews a request and is off unless the user turns it on: nothing it prints sets or lowers a tier, opens a gate or approves anything.
 
     ## Reasoning effort
 
@@ -301,9 +468,163 @@
 
     ## Pitfalls
 
-    - Never pass a flag that turns off permission checks or the sandbox: `--dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `--dangerously-bypass-approvals-and-sandbox`, `-s danger-full-access`.
+    - Never pass a flag that turns off permission checks or the sandbox: `--dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `-s danger-full-access`.
     - Never export a provider API key into the command. With `ANTHROPIC_API_KEY` set, Claude Code's print mode bills the API account instead of the signed-in plan.
     - A run can end without an error and still have done less than asked. Read the diff, and for Claude Code `permission_denials`, not only the summary.
     - "Continue the latest" picks the most recent conversation for that directory. If the user may have used the agent there in between, resume by ID instead.
+  '';
+
+  xdg.dataFile."hermes/skills/software-factory/SKILL.md".text = ''
+    ---
+    name: software-factory
+    description: Factory mode and Tier 2 builds, with kit, holdout and retro.
+    version: 0.4.0
+    author: Local operator and builder
+    license: LicenseRef-Private
+    metadata:
+      hermes:
+        tags: [acceptance, delivery, verification]
+        related_skills: [builder-delegation, agent-workflow-evaluation]
+    ---
+
+    # Software factory
+
+    Factory mode adds independent acceptance to the `builder-delegation` build loop: freeze checks before implementation, keep the fixtures from the implementing builder, and run them on the result. Before adding a standing agent, name the gap, the distinct decision or evidence it owns, and why an existing role or deterministic check cannot cover it. Pilot optional specialists on a real task before making them permanent; keep one accountable writer per candidate so parallel reviews cannot race edits. If an additional code reviewer is warranted and approved under `builder-delegation`, give it a distinct question about risks or requirements the tests cannot resolve; do not duplicate the holdout.
+
+    Bundle required setup decisions once. In an attended run, advance through calibration, implementation, routine checks and evidence recording without asking the user to confirm each step. Post short milestones to the Factory card before long waits and as evidence arrives; use chat for real decisions, blockers, and one completion receipt. Bundle card creation and result recording with the task setup approval rather than asking separately for routine milestones. Interrupt for material scope or risk decisions, an actual trust or permission prompt, widening access, a separately gated action, or a blocker the bounded correction loop cannot resolve. On timeout, reconcile the original session and receipt before retrying so a late reply does not launch duplicate work. Aim for proactive intake and a resumable, exception-driven loop: automate routine coordination and evidence before expanding authority. Keep Hermes on the lower-cost operator model for routing and verification; give research, planning, implementation and technical evaluation to the builder on Max. Quiet while attended is not permission for unattended execution. A scheduled scout, an unattended build and a release are different scopes; verify the active policy and obtain separate authorization for a new lane.
+
+    ## Roles and handoffs
+
+    - **Operator:** one Hermes operator, the only coordinator. Picks the tier, writes the contract, relays prompts, checks the evidence and reports. Writes no code.
+    - **Builder:** one accountable attended builder that owns technical decisions and the implementation. On this installation the operator runs on Sol and the builder is Claude Code on Max; those are defaults, not requirements.
+    - **Specialists:** conditional. A subagent or named persona works under the builder on one scoped question, inside the builder's limits, and never sees the holdout. This skill does not authorize one: the builder's existing rules and the task must allow it. A persona is a domain label, not a workflow role or a second coordinator. Agent Teams are not the default.
+    - **Evaluator:** Tier 2 only. A separate builder conversation from the implementer that authors and freezes the checks: not one of the implementer's subagents and not a conversation that saw the implementation. It need not be a different model or a standing reviewer.
+    - **Checks:** the frozen suite and the project's gates decide pass or fail.
+    - **User:** product decisions and every consequential approval. Evidence informs an approval and never stands in for one.
+
+    Each handoff names who hands to whom, the artifact and its fingerprint (commit, diff digest or suite digest), what was left undone, and the approval status. Step 8 holds the rest.
+
+    ## Grimoire parts on this installation
+
+    The builder side runs Grimoire, linked into Claude Code under bare names. Grimoire is a generic toolkit: each part works alone and none runs another. This skill is what makes it a factory on this machine: the order, the panes, the relays, the QA root and the trail are yours. These are this installation's defaults for the roles above, not requirements of the method, and none of them is an approval. Grimoire calls the suite a kit. If Grimoire is ever installed as a plugin instead, every name below carries the prefix `grimoire:`, and `/brief` works only in that form.
+
+    | Step | Who | Start | Returns |
+    | :- | :- | :- | :- |
+    | 1 Contract | builder | `/brief <request>` | a brief, `draft` until the user approves it |
+    | before 2, when the user wants it | builder | `/challenge <path to the brief>` | findings, advisory |
+    | 2 to 4 Cases, freeze, calibrate | QA seat in its own pane, opened in the QA root | `/acceptance-kit <path to the brief> <kit dir> [slice]` | kit receipt: path, digest or commit id, hand-over command, control verdicts |
+    | 5 Build | builder that has not seen the kit | `/build <brief> [slice]` | receipt: base, changed files, checks, not verified, needs approval |
+    | at 6, when the user wants a second review | builder | `/code-review`, and `/triage <report>` for scanner output | findings, advisory |
+    | 7 Holdout | QA seat in a fresh pane, opened in the QA root | `/evaluate <kit dir> <recorded digest or commit id> <path to the candidate> <base> <run number>` | run record: pass, fail or blocked |
+    | after a correction round or a defect found after acceptance | builder | `/retro`, with its receipt and the "Fed back" line quoted | receipt with a "Knowledge" line, a solution note, a proposed guard |
+    | on the user's word only | builder, in a worktree of the toolkit | `/improve <lesson> <evidence paths>` | the eval case first, then a receipt with both runs and the diff |
+
+    - Open a QA pane as `herdr-agent-relay` sets out for a new session, with the QA root as its directory, never the repository or a worktree of it. Open it in the Herdr session and workspace resolved for the repository under work, and address it by the pane ID the start returned. The pane that wrote a kit never runs it on a candidate, and neither QA pane is the builder's.
+    - The QA root is one folder outside every repository, `~/kits` unless the user names another. For another folder the user changes the two `Read` paths in the build settings. When its `.claude/settings.json` sets `agent` to `karnak`, a session opened there is the QA seat with auto memory off, and it needs no agent argument. When the folder, the file or that key is missing, add the agent arguments `--agent karnak --settings '{"autoMemoryEnabled": false}'` and tell the user what is missing. Creating the folder or that file is the user's. Both settings files ship with Grimoire as optional references, `qa-root-settings.json` under `acceptance-kit` and `build-settings.json` under `build`, and `separation.md` beside the first says what they hold.
+    - A repository that carries Grimoire's build settings refuses its sessions the kit, the QA seat and the QA playbooks. That is why a QA pane never opens there. A refusal a build session reports is the guard at work: relay it and look for no other route.
+    - The QA seat calibrates before it freezes. Step 4 still applies after the kit receipt arrives: ask the same QA pane to verify the recorded digest or commit id, run every control from a copy of the frozen kit and verify it again. A receipt that reports no reference control has only shown that the kit can fail. Put that to the user before the build, since step 2 asks for a known-good reference.
+    - One kit per slice, as a subfolder of the QA root. The QA seat saves the kit receipt and each run record beside the kit directory. The kit path, the receipt and the records never go to the builder.
+    - The kit receipt carries a hand-over command that copies the visible checks into the repository. It changes files and names the kit path, so it is the user's to run. Relay it and wait.
+    - To write a kit the QA seat gets the brief, the slice, the base and the kit directory. To run one it gets the kit directory, the recorded digest or commit id, the candidate by path, the base and the run number. It never gets the builder's receipt, plan or summary.
+    - From a run record the builder gets what is listed under "Fed back" and nothing else. A blocked run is a broken kit or environment, not a correction round.
+    - Say in the request when a run is headless. Without that the `build` playbook shows its plan and waits, which is the attended default here.
+    - A pass is what `/evaluate` recorded, for the candidate the record names. A change after it, a review fix included, needs a new run. No seat approves, and you never word an approval: pass the user's words on as given.
+    - Domain rules are playbooks the builder loads by itself (`iac`, `release`, `database`, `observability`, `defense`, `host`, `prose`). `jarvis` takes one long self-contained task and `fury` one research question, both under the builder. `/source-check <document>` after agent research and `/threat-model` before a risky brief are the builder's to run, both advisory. `loki` is the user's to start.
+
+    ## When to Use
+
+    When `builder-delegation` routes a build to Tier 2, which is the default path for complex or risky builds, or when the user asks for factory mode. Tier 0 and Tier 1 work does not load this skill. It needs a change a command can check. If a meaningful independent check is impossible, report factory acceptance as blocked; don't silently substitute ordinary review. For workflow comparisons or routing experiments, use `agent-workflow-evaluation`. For a setup question, distinguish installed skills (`skill_view`), configured `skills.auto_load`, and behavior observed in a fresh session. Describe prospective routing or classifiers as proposals until exercised; a discoverable skill is not an enforced gate. Before adding a remote decision advisor such as Jev, follow `references/decision-advisors.md`; a preview or shadow scaffold is not a live integration.
+
+    ## Procedure
+
+    You write no code and change no file modes: authoring checks and running anything unvetted go to a builder under the existing rules. With a Grimoire kit, steps 2 to 4 and 7 are the QA seat's work, started as the table above shows. What follows is what you hold its result to, and the method when no Grimoire kit is in play.
+
+    1. **Contract.** Use the request as given when it is complete; ask the user only about an ambiguity that would change the result. Note the request, decisions, exclusions, risk and rollback, base commit, and the project's own required gates (tests, lint, build). Use one local-only Hermes Kanban card per Factory task for observability: reuse a matching card or create it once at intake on the `software-factory` board. Leave it unassigned for attended work; the board is not permission to dispatch. Record milestones on that card as checks run, not only at delivery. Keep a separate run receipt for machine-checked evidence. See `references/kanban-run-tracking.md` for the workflow.
+    2. **Cases.** Have the evaluator builder prepare an external suite with a known-good reference, one faulty control per targeted defect, and expected verdicts. Before freezing, map each scored assertion to the brief. If a check assumes a file location, output convention, or supported format, disclose that constraint or relax the check before implementation; otherwise a valid solution can fail a hidden requirement. Include a passing case for any intentionally allowed variation, so the evaluator catches over-strict implementations as well as missing checks. For a bug fix, reproduce the bug on the original revision even if its tests pass. Give the implementer every requirement but not the fixtures. Use a fresh implementation conversation if the planner saw them.
+    3. **Freeze.** Include the brief, test adapter, fixtures, controls and expected verdicts in the read-only suite. Record the digest and recipe before implementation. For a self-contained suite of regular files: `(set -o pipefail; cd "$suite" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)`. Keep outputs and the recorded digest outside the suite. A kit written with `/acceptance-kit` reports its digest or commit id in the kit receipt: record that value and do not recompute it with another recipe.
+    4. **Calibrate.** Verify the recorded digest before and after calibration. Run frozen checks on controls using the same adapter as the candidate and fresh inputs. Check actual outcomes as well as exit codes. Good must pass; each bad one fails only its own cases. Any mismatch is blocked.
+    5. **Build.** Follow `builder-delegation`. Include the project's compatibility requirements in the plan review: a CLI can still print correct output after an internal refactor breaks callers of an importable function.
+    6. **Review.** Record `git rev-parse HEAD`, `git status --porcelain -uall`, staged and unstaged diff digests, and paths, modes and hashes of relevant untracked files. Exclude secrets. Check that existing tests are intact, rerun developer tests and record the ordinary verdict before seeing holdout results. If using a card, read the verdict back with `hermes kanban --board <board> show <id>`.
+    7. **Holdout.** Have the evaluator run the calibrated adapter on fresh scratch inputs and the project's required gates against that same candidate. For cases that mutate a checkout, copy only reviewed candidate inputs (including intended untracked deliverables), excluding `.git` at copy time; initialize disposable Git metadata only if the check needs it. Require the clean case to pass and the intended mutation to apply before counting a negative-case rejection; setup errors, timeouts, and a checker that fails everything are not catches. Verify suite and candidate fingerprints before and after each run. After an intentional correction, fingerprint the new candidate and repeat review and acceptance without changing the suite. If using a run-record checker, require a consistent base, candidate and suite fingerprints, ordinary review before holdout, and an observed result for every required gate. Calibrate it with drift, missing-gate, failed-gate and timeout controls so malformed or incomplete evidence cannot look like success. A passing receipt validates recorded evidence, not isolation, authorization or correctness outside the checked scope.
+    8. **Evidence.** Report to the user and any task card:
+       - Base commit, changed files, diff and case digests
+       - Builder agent and model
+       - Review verdict, then result per case
+       - Gates run, and any skipped with the reason
+       - Corrections asked, and what was not checked
+       - Role handoffs, current blocker or next action, and approval status; a card records approval but does not grant it
+
+    On resume, compare the live checkout and frozen suite against the recorded fingerprints, ordinary review verdict and holdout output before deciding what remains. A verified pass with unchanged inputs is still a pass even if the implementing builder never saw the holdout result or Git still shows uncommitted edits. Rerun the affected gates if inputs changed or the evidence is missing. Keep acceptance, local commit, and publication as distinct states; prepare only the next requested delivery step under the existing approval policy.
+
+    ## Outcomes
+
+    - **Accept:** review accepted, every case and every required gate passed.
+    - **Reject:** the review, a case or a gate failed. Tell the builder the failing behaviour, never the case, and rerun from step 6. With a Grimoire kit that is what the run record lists under "Fed back". Two corrections at most, then the user decides.
+    - **Blocked:** the result cannot be trusted: a digest or the candidate state changed, the base commit moved, the checkout holds unrequested changes, a control mismatched, a case is wrong, or a required gate cannot run. Stop and tell the user; do not repair and continue.
+
+    ## Learning loop
+
+    You carry lessons between runs. You do not judge or apply them.
+
+    - **Trigger.** After a correction round or a defect found after acceptance, ask the builder for `/retro`, with its receipt and the "Fed back" line quoted. A blocked run is a kit or environment fault: record it on the card, no retro. A QA pane never runs a retro.
+    - **Record.** Copy the receipt's "Knowledge" line, the proposed guard and any note or entry it names for retiring to the card. File no vault draft about something only the builder saw.
+    - **Queue.** A guard the user does not decide on the spot is parked. List the repository's guard cards first. If one names the same guard, comment there and tell the user that the lesson came back. Otherwise create it unassigned with `--initial-status blocked` and a title that starts with `guard:`. Close it with `accepted: <commit>` or `declined: <reason>`.
+    - **Before a run.** Tell the user which guards are open for the repository. Only those the user names enter the contract, by card id. `/brief` does the vault lookup, not you.
+    - **Repeat.** Only a lesson that came back leads to `/improve`, and only on the user's word. Pass card ids and note paths, never a summary. It shows an eval case and waits: relay the case to the user and pass the answer on as given.
+    - **Close.** End the card's result with `rounds <n>; retro <yes|no>; recalled <titles|none>; draft <title|none>; guard <proposed|added|declined|none>`. `recalled` lists the entries the brief names under Context. At the tenth done card with that field, tell the user the lookup lines are due for a decision.
+    - **Limits.** You patch neither this skill nor a playbook: propose the line to the user. No holdout case name, input, assertion, control or kit path enters a card, your memory, a skill or a draft. A Grimoire part the table does not list is used by its description and argument hint. A playbook or seat from the repository under work is used only when the user names it.
+
+    ## Pitfalls
+
+    - Separate evaluator and implementer contexts; a fresh conversation or worktree is not filesystem isolation when both run as the same user. If using a Claude Code `Read` deny for the holdout, from a session flag or from the repository's build settings, validate it in a fresh session against two harmless scratch files: an allowed direct Read must succeed and a direct Read of the denied file must return a permission error. Check both actual tool results, not just the agent's summary. Never probe the real holdout or try another tool after a denial. Report this as a direct-Read tripwire, not proof of isolation; avoid global hooks or permissions changes to simulate independence.
+    - Never weaken a case or skip a gate to make a build pass.
+    - Trust and permission prompts are the user's; never work around one.
+    - Run checks in scratch with least access and no network or credentials. A source scan or scrubbed environment is not isolation; report what was actually enforced, and keep advisory scans out of scored behavioral gates.
+    - Protect sensitive data: report only sanitized evidence. Record exact commands, tool versions, and candidate and suite fingerprints. A missing, skipped or untrusted required result is blocked, never accepted. An explicit scope change requires a new baseline and calibration.
+    - Never send repository content or task metadata to a hosted classifier without the user's explicit approval of the fields and provider terms; local preview is not consent.
+    - A pass shows these cases passed once, not that the change is correct. Ideas from StrongDM holdout scenarios, Anthropic eval guidance and NIST SP 800-218; no conformance claimed.
+
+    ## Verification
+
+    Confirm each evidence item against observed output. Label retrospective checks and replays explicitly: validating an existing revision exercises the checks but cannot prove they were independent of implementation. Report a newly caught defect only if the ordinary verdict was ACCEPT and a valid holdout exposed a real failure; control failures and plan corrections do not count.
+  '';
+
+  xdg.dataFile."hermes/skills/software-factory/references/kanban-run-tracking.md".text = ''
+    # Track attended Factory runs in Hermes Kanban
+
+    1. **Resolve the board and card.** Use `hermes kanban boards list` and `hermes kanban --board software-factory list --json`. Reuse a matching card; otherwise, under the existing change approval policy, create one with `hermes kanban --board software-factory create "$title" --body "$brief" --idempotency-key "$run_key" --completion-contract local-only`. Do not pass an assignee or switch the default board; assignment can make it eligible for dispatch. Before wiring a new state or proactive lane, inspect the effective dispatcher and auto-decomposition settings (`hermes kanban --board software-factory diagnostics`, `hermes config get kanban.auto_decompose`) and verify the state is inert in a disposable pilot. Do not use Triage as a passive suggestion inbox when auto-decomposition can create assigned child cards. For separately approved read-only intake, use deduplicated unassigned proposals in a verified non-dispatchable state; start with a manual run and check that no worker claimed any proposal. Read back the exact card with `hermes kanban --board software-factory show "$id"` before continuing. On unclear command output, reconcile by lookup rather than creating a duplicate.
+    2. **Post milestones as they happen.** Use `hermes kanban --board software-factory comment "$id" "$update"`, then read back the entry. At intake include scope, base revision, owner roles and required gates. Post the current stage and next action before sending a long builder turn or starting a lengthy check, so the dashboard is useful while work is happening. Update at suite freeze/calibration, build return, ordinary review, and final holdout. Leave the card unassigned; use the latest milestone comment to show in-flight work rather than assigning a profile or claiming a worker run. For an exception, name the exact blocker, next decision and what remains unauthorized. Keep updates short and sanitized: digests, outcomes and counts, not private fixtures, credentials, full transcripts or scratch payloads. Do not count comments as native stage transitions, worker heartbeats or elapsed run times.
+    3. **Keep the evidence separate.** Record actual checks and exit codes against the candidate fingerprint and frozen suite digest in a run receipt outside the implementation checkout. Use the card for status and summarize the receipt there; the card itself is neither an executable gate nor an approval source. Record explicit approval and delivery status separately from gate results. If the receipt is in disposable scratch, copy its essential sanitized verdict, candidate identifier and counts to the card rather than relying on a path that may disappear. Write the ordinary review verdict before running the holdout. Use one stable run key to correlate card, receipt and builder session. When resuming, read all three and reconcile the live fingerprints and gate results before advancing; deployment, publication and approval are distinct from gate completion. Treat a duplicate event or ambiguous submit as a lookup of the original run, not a new task. Fail closed on missing evidence or drift rather than advancing from stale comments.
+    4. **Close only the scoped outcome.** Use `hermes kanban --board software-factory complete "$id" --result "$summary"` within the approved scope, then verify the exact status, assignee and result with `show`. State explicitly whether the acceptance gates passed and whether changes are still uncommitted or unpublished. A zero-duration, profile-less closing run can be bookkeeping from manual completion; do not report it as dispatch or a worker run. Mark backfilled results historical. If delivery is blocked, record the blocker rather than marking it done.
+
+    The dashboard is the observer view. Herdr remains the attended execution path; neither creating the board nor recording results enables automatic Factory execution.
+  '';
+
+  xdg.dataFile."hermes/skills/software-factory/references/decision-advisors.md".text = ''
+    # Remote decision advisors
+
+    Use this only when evaluating a hosted model such as TypeSafe Jev for task routing. Keep deterministic policy rules authoritative; the advisor is an optional signal, not an approval engine. Keep the advisor separate from Hermes's main model: Jev classifies a bounded state, while the selected Hermes provider performs the agent loop and reasoning.
+
+    Before claiming what currently powers Hermes, inspect the saved default and installed providers:
+
+    ```bash
+    hermes config get model.provider
+    hermes config get model.default
+    hermes plugins list --user --json
+    ```
+
+    A saved default does not prove the model of an already-running session if it has a session override. Distinguish Claude authentication paths: Hermes's core `anthropic` OAuth route documents Max plus extra-usage credits; the official experimental `claude-subscription-directsdk` invokes the logged-in Claude Code CLI via Agent SDK and says usage is charged against the account's Agent SDK allowance, without a separate API key or per-token bill. Do not assume that allowance is the same as ordinary Claude Code quota. Verify the plugin is actually installed/enabled, the model is selected, and current account billing terms before saying Hermes is using the subscription. Do not install or switch providers just because the user is asking what is possible.
+
+    ## Safe integration sequence
+
+    1. **Define the boundary first.** Name the provider, exact endpoint, request fields, purpose, approximate volume/cost, and what is retained. The user's explicit approval must cover sending those fields; project names, paths, diffs, prompts, tickets, secrets, and client data are excluded unless separately approved.
+    2. **Inspect current provider terms.** For TypeSafe, the System One API is `POST https://api.typesafe.ai/v1/systemone`, with a Bearer API key and JSON `model`, `state`, and named `questions`; Choice is suitable for a fixed tier set. `jev-latest` is an alias, so record the returned model. Official docs: https://docs.typesafe.ai/api and https://docs.typesafe.ai/models.
+    3. **Treat retention separately from training.** TypeSafe says customer inputs/outputs are not used to train Jev, but standard retention has no fixed published duration. Zero data retention is available by request; verify it is enabled for the account before relying on it. Review current terms and processing-region needs before any transmission: https://help.typesafe.ai/articles/5974925716-how-is-submitted-data-used-or-retained and https://help.typesafe.ai/articles/9520184411-do-you-offer-zdr.
+    4. **Keep credentials out of configuration artifacts.** Read the key at runtime from an approved secret source; never place it in Nix, source control, command arguments, logs, or benchmark fixtures.
+    5. **Start with local preview.** Validate a strict schema and reject unknown fields. Generate the exact payload without making a network call. Exercise valid, missing, wrong-type, out-of-range, and forbidden-content cases. Confirm that the advisor is disabled by default.
+    6. **Then use shadow mode only after approval.** Send only the approved allowlisted structured fields. Log a sanitized recommendation beside the deterministic rule result; validate the response schema and model/version. The result may flag a possible escalation for operator review, but cannot lower a required tier, bypass a gate, choose a builder, or grant approval.
+    7. **Evaluate before routing.** Compare against labeled outcomes on representative tasks; measure missed risk separately from unnecessary escalation, calibration, latency, and cost. Do not promote a probability threshold from a few examples. Keep the rule-based fallback and disable switch; only make the advisor authoritative after a separately reviewed and approved design.
+
+    A local request preview proves payload construction only. It does not prove API connectivity, a valid key, response parsing, model quality, privacy settings, or that routing changed.
   '';
 }
