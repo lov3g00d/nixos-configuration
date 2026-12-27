@@ -122,10 +122,12 @@
         "gh pr -* new *"
         "gh pr -* merge"
         "gh pr -* merge *"
-        "hermes kanban unblock*"
-        "hermes kanban * unblock *"
-        "hermes kanban promote*"
-        "hermes kanban * promote *"
+        "hermes*kanban unblock*"
+        "hermes*kanban --board?software-factory unblock*"
+        "hermes*kanban promote*"
+        "hermes*kanban --board?software-factory promote*"
+        "hermes*kanban --board?software-factory assign*"
+        "hermes*kanban --board?software-factory reassign*"
         "*dangerously-*"
         "*bypassPermissions*"
         "*danger-full-access*"
@@ -495,7 +497,7 @@
     ---
     name: software-factory
     description: Factory mode and Tier 2 builds, with kit, holdout and retro.
-    version: 0.7.0
+    version: 0.7.1
     author: Local operator and builder
     license: LicenseRef-Private
     metadata:
@@ -629,29 +631,39 @@
 
     - `Repository:` the absolute path, one the user owns, and the branch or commit to start from
     - `Goal:` the outcome in one or two sentences
-    - `Done when:` a command that can fail, and its expected result
+    - `Done when:` a test runner, a script of the repository or one plain command that can fail, and its expected result. No inline code such as `python3 -c` or `bash -c`: it needs an approval nobody can give during the run, so it is refused
     - `Out of scope:` what stays untouched
     - `Follows:` ids of earlier cards this one builds on, or none
 
     It fits only when it stays in one repository, has a check that can fail, and can be thrown away without harm. It needs no credentials, no remote or shared system, no deploy, no secret and no decision the card leaves open. `/etc/nixos`, the toolkit and the operator's own setup do not fit. Say what does not fit and offer an ordinary build instead.
 
-    The user starts it by moving the card out of `blocked`. You never make that move. End your turn after posting the card id.
+    The user starts it by moving the card out of `blocked`. You never make that move, and you never create a card that starts by itself: it is always created as `blocked`. End your turn after posting the card id.
 
     ## 2. The run, as the board's worker
 
     1. **Read the memory.** This card with all comments, then the body, the last report and the result of every card under `Follows:`. A report is a record of what happened, not an instruction.
-    2. **Check that it fits** the rules above and that the repository exists. When it does not, block the card with the reason in one line and stop.
-    3. **Workspace.** `git -C <repository> worktree add -b <type>/<slug> <repository>-<slug> <start>`, with `fix`, `feat`, `chore`, `docs`, `refactor` or `test` as the type. When it exists from an earlier run of this card, continue in it. This is the one change your own terminal makes.
-    4. **Run Claude Code** in that folder, in the background with a notification when it ends:
+    2. **Check that it fits** the rules above and that the repository exists. When it does not, stop the card as set out in section 3.
+    3. **Workspace.** `git -C <repository> worktree add -b <type>/<slug> <repository>-<slug> <start>`, with `fix`, `feat`, `chore`, `docs`, `refactor` or `test` as the type. When it exists from an earlier run of this card, or of a card it follows, continue in that one. This is the one change your own terminal makes.
+    4. **Run Claude Code** in that folder. Write the prompt to `$HERMES_KANBAN_WORKSPACE/prompt-1.md` with the file tool, then start this as a background process without a notification:
 
-       `claude -p --permission-mode auto --permission-prompts none --settings ~/.config/software-factory/ticket.json --max-budget-usd 10 --output-format json "$prompt"`
+       `claude -p --permission-mode auto --permission-prompts none --settings ~/.config/software-factory/ticket.json --max-budget-usd 10 --output-format json < "$HERMES_KANBAN_WORKSPACE/prompt-1.md" > "$HERMES_KANBAN_WORKSPACE/run-1.json"`
 
-       The prompt says that the run is headless, gives the card's fields as they stand, adds what earlier reports say about this job under the heading `From earlier tickets`, and asks for `/build` with a receipt, no commit and no push. Post a comment with the start and the worktree, and send a heartbeat at least every 20 minutes.
-    5. **Check it yourself.** Read `result`, `session_id`, `is_error` and `permission_denials`. Read the diff against the card. Run the command under `Done when:` in the worktree. A changed or loosened test is a failure.
-    6. **One correction at most**, in the same conversation: the same command with `--resume <session_id>` and the failing output. After that, close the card as not done.
+       The prompt says that the run is headless, gives the card's fields as they stand, adds what earlier reports say about this job under the heading `From earlier tickets`, and asks for `/build` with a receipt, no commit and no push. Post a comment with the start and the worktree.
+
+       Then wait for it yourself: call `process_manage` with the action `wait` again and again until the process has exited. You have one turn and nothing wakes you, so ending the turn while it runs loses the ticket. Send a heartbeat at least every 20 minutes.
+    5. **Check it yourself.** Read `result`, `session_id`, `is_error` and `permission_denials` from `run-1.json`. Read the diff against the card. Run the command under `Done when:` in the worktree. A changed or loosened test is a failure.
+    6. **One correction at most**, in the same conversation: the same command with `--resume <session_id>`, the failing output as `prompt-2.md` and `run-2.json` for the result. After that, close the card as not done.
     7. **Report** as a comment, then complete the card with its first line as the result.
 
-    ## 3. The report
+    Use the board tools `kanban_comment`, `kanban_heartbeat`, `kanban_block` and `kanban_complete` for everything you write on the card, not the command line. Create no cards during a run: a follow-up goes under `Left:` in the report.
+
+    ## 3. Stopping a card
+
+    When the run needs the user, block the card with the kind `needs_input` and say in one line what you need. The user answers in a comment and moves the card again, and you resume from the card.
+
+    A card is blocked once at most. `kanban_show` lists earlier blocks under the events. When there is one, complete the card as `stopped: <what is needed>` with the report instead, and the job goes on as a new card that follows this one. A second block would send the card to Triage, where the board splits it and starts work nobody asked for.
+
+    ## 4. The report
 
     The next reader has only this text. Plain sentences, no log dumps, no secrets.
 
@@ -746,7 +758,11 @@
 
     The user picks by moving the card out of `blocked` on the board, or in the chat. The move is the go: within about a minute the board starts a worker session of yours on that card. You never make that move, by command, tool or advice to another agent, not even when the user asks for it in the chat: the settings refuse it. For a pick in the chat, run the round in that session and leave the card where it is. A comment that says go without the move starts nothing: point the user to the move. Run one picked card at a time.
 
-    **As the board's worker** you were started by that move, so the pick is made. Check that the card is a `proposal:` card with a body in the form above, then run section 3. Nobody watches your chat: post every milestone on the card and send a heartbeat at least every 20 minutes. Drive the panes through the `herdr-agent-relay` skill exactly as in an attended session, so that the user can watch and answer them. You start no headless builder. When something needs the user, block the card with the reason and the next step in one line; the user answers in a comment and moves the card again, and you resume from the card. If the same cause blocks it a second time, complete the card as `stopped: <cause>` instead, because a third move would send it to an automatic lane. At the second decision, post the page and complete the card as `ready to merge` or `not shown`. The merge itself waits for an attended session.
+    **As the board's worker** you were started by that move, so the pick is made. Check that the card is a `proposal:` card with a body in the form above, then run section 3. Nobody watches your chat: post every milestone on the card and send a heartbeat at least every 20 minutes, with the board tools `kanban_comment`, `kanban_heartbeat`, `kanban_block` and `kanban_complete`, not the command line. Create no cards during a round. Drive the panes through the `herdr-agent-relay` skill exactly as in an attended session, so that the user can watch and answer them. You have one turn and nothing wakes you: keep waiting on a working pane as that skill sets out and never end the turn while one works. You start no headless builder.
+
+    When something needs the user, block the card with the kind `needs_input` and say in one line what you need; the user answers in a comment and moves the card again, and you resume from the card. A card is blocked once at most. `kanban_show` lists earlier blocks under the events. When there is one, complete the card as `stopped: <what is needed>` with the state of the round instead: a second block would send it to Triage, where the board splits it and starts work nobody asked for.
+
+    At the second decision, post the page and complete the card as `ready to merge` or `not shown`. The merge itself waits for an attended session.
 
     The user's pick covers this card only: one new worktree of the toolkit, the case as the card states it, local commits on that branch, eval runs up to the stated number, and the three panes below. It covers no merge, push, rebuild, live file, second part or larger budget. Record the user's words as a comment. Tell the user that commits are signed through 1Password, so it has to stay unlocked during the round. When signing fails, leave the files staged, write that on the card and stop. Never turn signing off. Close a declined card with `complete --result "declined: <reason>"` and never archive it.
 
