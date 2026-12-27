@@ -18,6 +18,16 @@ in
       onboarding = false;
       experimental.pane_history = true;
       keys.detach = "prefix+d";
+      ui.sidebar.agents.rows_by_agent.claude = [
+        [
+          "state_icon"
+          "machine"
+          "workspace"
+          "tab"
+        ]
+        [ "terminal_title_stripped" ]
+        [ "agent" ]
+      ];
     };
   };
   # Herdr's agent integration hooks are python3 scripts and exit silently without it.
