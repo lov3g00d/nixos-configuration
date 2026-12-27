@@ -479,7 +479,7 @@
     ---
     name: software-factory
     description: Factory mode and Tier 2 builds, with kit, holdout and retro.
-    version: 0.5.0
+    version: 0.5.1
     author: Local operator and builder
     license: LicenseRef-Private
     metadata:
@@ -577,7 +577,7 @@
 
     ## Improvement round
 
-    When the user asks for the factory to improve itself, or for a round, follow `references/improvement-round.md`. It has two decisions for the user, the pick and the merge, and runs between them without further questions.
+    When the user asks for the factory to improve itself, or for a round, follow `references/improvement-round.md`. It has two decisions for the user, the pick and the merge. Both wait on the board, not in the chat, and the work between them runs without further questions.
 
     ## Pitfalls
 
@@ -618,7 +618,9 @@
 
     The new card must read `blocked`. When the output says `done`, the slug was closed before: with new evidence use `<slug>-2` in the title and the key, otherwise drop it. A slug has at most 24 characters.
 
-    The body fits one screen: the part and the problem, the evidence with its link or record, the proving case in one sentence, the expected change and what it removes, the number of eval runs (30, plus 3 for every other case of that part and every case tagged `guard`, counted before you write it), the best reason to decline. Show the user all of them with "none" as the first choice, and wait. Silence is not a pick.
+    The body fits one screen: the part and the problem, the evidence with its link or record, the proving case in one sentence, the expected change and what it removes, the number of eval runs (30, plus 3 for every other case of that part and every case tagged `guard`, counted before you write it), the best reason to decline, and as its last line `To pick: comment "go" here. To decline: comment "no" and a reason.` Post one line in the chat with the number of new cards and their ids, then end your turn. Do not ask, and do not wait: the session is free for other work and the cards keep. Three open proposals are the limit, so a new round first counts the ones still open. Silence is not a pick.
+
+    The user picks on the board or in the chat. On the board, only a comment whose author in `show <id> --json` is not `default` counts, because `default` is your own name there, and only when it says go in plain words. Never write a comment under another name. A comment does not wake you and starts nothing: when the user says to run the picked proposals, or asks about the factory, read the open `proposal:` cards, act on the comments and name any still undecided in one line. Run one picked card at a time.
 
     The user's pick covers this card only: one new worktree of the toolkit, the case as the card states it, local commits on that branch, eval runs up to the stated number, and the three panes below. It covers no merge, push, rebuild, live file, second part or larger budget. Record the user's words as a comment. Tell the user that commits are signed through 1Password, so it has to stay unlocked during the round. When signing fails, leave the files staged, write that on the card and stop. Never turn signing off. Never unblock the card: a card that leaves `blocked` can enter an automatic lane. Close a declined card with `complete --result "declined: <reason>"` and never archive it.
 
@@ -645,7 +647,7 @@
 
     ## 4. Second decision: the merge
 
-    One page: the decision asked, the diff, passes over runs before and after for the case, the reviewer's case and the neighbours, one failing reply before and one passing after, what was discarded, what was not tested, the spend, one thing the user can check in two minutes, chosen by the reviewer, and the command that takes it back. No verdict of your own. The merge, the push and the rebuild stay with the user, each under the change rules.
+    Post one page on the card as a comment, one line in the chat that it is ready, and end your turn. The user answers on the card or in the chat, under the same rule for whose comment counts. The page holds the decision asked, the diff, passes over runs before and after for the case, the reviewer's case and the neighbours, one failing reply before and one passing after, what was discarded, what was not tested, the spend, one thing the user can check in two minutes, chosen by the reviewer, and the command that takes it back. No verdict of your own. The merge, the push and the rebuild stay with the user, each under the change rules.
 
     ## What a round never touches
 
