@@ -352,6 +352,7 @@
        herdr --session <session> agent start <name> --kind <kind> --pane <pane_id> -- <agent-args>
        ```
 
+       If the start reports `agent_pane_busy` on a pane you just created, its shell is still starting. Read it with `herdr --session <session> pane read <pane_id>`, and once an idle prompt shows, retry the same start once in that pane. Do not create a second tab and do not type into a running program.
     3. To carry an earlier conversation forward, pass the arguments from the table. Fork when the source conversation must stay as it is; Antigravity has no fork, so say that continuing will add to the original. A fork copies the conversation, not the repository.
 
     ## Never
@@ -479,7 +480,7 @@
     ---
     name: software-factory
     description: Factory mode and Tier 2 builds, with kit, holdout and retro.
-    version: 0.5.1
+    version: 0.5.2
     author: Local operator and builder
     license: LicenseRef-Private
     metadata:
@@ -618,7 +619,7 @@
 
     The new card must read `blocked`. When the output says `done`, the slug was closed before: with new evidence use `<slug>-2` in the title and the key, otherwise drop it. A slug has at most 24 characters.
 
-    The body fits one screen: the part and the problem, the evidence with its link or record, the proving case in one sentence, the expected change and what it removes, the number of eval runs (30, plus 3 for every other case of that part and every case tagged `guard`, counted before you write it), the best reason to decline, and as its last line `To pick: comment "go" here. To decline: comment "no" and a reason.` Post one line in the chat with the number of new cards and their ids, then end your turn. Do not ask, and do not wait: the session is free for other work and the cards keep. Three open proposals are the limit, so a new round first counts the ones still open. Silence is not a pick.
+    The body fits one screen: the part and the problem, the evidence with its link or record and the model it was seen on, the proving case in one sentence, the expected change and what it removes, the number of eval runs (30, plus 3 for every other case of that part and every case tagged `guard`, counted before you write it), the best reason to decline, and as its last line `To pick: comment "go" here. To decline: comment "no" and a reason.` Post one line in the chat with the number of new cards and their ids, then end your turn. Do not ask, and do not wait: the session is free for other work and the cards keep. Three open proposals are the limit, so a new round first counts the ones still open. Silence is not a pick.
 
     The user picks on the board or in the chat. On the board, only a comment whose author in `show <id> --json` is not `default` counts, because `default` is your own name there, and only when it says go in plain words. Never write a comment under another name. A comment does not wake you and starts nothing: when the user says to run the picked proposals, or asks about the factory, read the open `proposal:` cards, act on the comments and name any still undecided in one line. Run one picked card at a time.
 
@@ -630,10 +631,10 @@
 
     Every pane of the round, a resumed one too, starts with the agent arguments `--permission-mode auto --settings ~/.config/software-factory/improvement-round.json`. First have a pane in `~/Projects/personal/claude-grimoire` run only `git worktree add -b feat/<slug> ~/Projects/personal/claude-grimoire-<slug> main`. Record the commit it starts from on the card as the base. The other panes open in that folder.
 
-    Every eval run uses this form, from the worktree root: `claude plugin eval . --case <name> --runs 3 --ablation none --scaffold --no-publish`. For the guard cases put `--tag guard` in place of `--case <name>`. A run passes when `aggregate-result.json` says `passed: true`. Discard and repeat a run whose `error` is not null or whose graders failed to run, and a whole result marked `partial`. If the command asks for trust, stop: the answer is the user's.
+    Every eval run uses this form, from the worktree root: `claude plugin eval . --case <name> --runs 3 --model <model> --ablation none --scaffold --no-publish`. The model is the one the card names, the same for every run of the round, before and after. When the evidence names none, use the model the builder's sessions run on and say so on the card. For the guard cases put `--tag guard` in place of `--case <name>`. A run passes when `aggregate-result.json` says `passed: true`. Discard and repeat a run whose `error` is not null or whose graders failed to run, and a whole result marked `partial`. If the command asks for trust, stop: the answer is the user's.
 
     1. **Case, first pane.** `/improve` with the card's full text and the user's words, saying that they approved the case as described and that this session writes only the case. It commits the case and changes nothing else.
-    2. **Before, same pane.** Three runs on the unchanged part. Three passes: the problem is not there, close the card as `not needed`. Two passes: run three more, and go on only if at most one of those passes.
+    2. **Before, same pane.** Three runs on the unchanged part. Three passes: the problem is not there on that model, close the card as `not needed on <model>`. A pass on another model than the evidence closes nothing. Two passes: run three more, and go on only if at most one of those passes.
     3. **Change, second pane.** `/improve` with the committed case, the result of step 2 and the user's words. The smallest edit to that part, committed separately. No line that withholds something or asks for approval is cut.
     4. **After, same pane.** Nothing passed before: three of three must pass now. Otherwise six of six. Anything less is `not shown`. Fix the counts first and never add runs because a result disappoints.
     5. **Neighbours, same pane.** Only after step 4 passed: three runs each of the other cases of that part and of every case tagged `guard`. Fewer than three passes is a drop: run that case three more times on the new version, then `git switch --detach <case commit>`, three times on the old one, and `git switch feat/<slug>`. A guard case that drops again on the new version only ends the round.
