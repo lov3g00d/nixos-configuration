@@ -39,6 +39,10 @@
     # autoUpgrade overrides nixpkgs, so following would rebuild the whole
     # Python closure from source on every bump.
     hermes-agent.url = "github:NousResearch/hermes-agent";
+    grimoire = {
+      url = "github:lov3g00d/grimoire";
+      flake = false;
+    };
     luciole = {
       url = "github:noctalia-dev/luciole";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -58,6 +62,7 @@
       niri,
       awsvpnclient,
       hermes-agent,
+      grimoire,
       luciole,
       ...
     }:
@@ -84,6 +89,7 @@
               useUserPackages = true;
               backupFileExtension = "bak";
               overwriteBackup = true;
+              extraSpecialArgs = { inherit grimoire; };
               users.art = import ./users/art/home;
               sharedModules = [
                 catppuccin.homeModules.catppuccin

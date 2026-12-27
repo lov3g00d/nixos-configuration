@@ -127,6 +127,22 @@
         "type": "github"
       }
     },
+    "grimoire": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798396893,
+        "narHash": "sha256-g+j+wiW46QOdnuJ4B9xW7DKwjR5syHzCl17ze294MHg=",
+        "owner": "lov3g00d",
+        "repo": "grimoire",
+        "rev": "deab733834f4aeb24cf97814cbc63bc79c742921",
+        "type": "github"
+      },
+      "original": {
+        "owner": "lov3g00d",
+        "repo": "grimoire",
+        "type": "github"
+      }
+    },
     "hermes-agent": {
       "inputs": {
         "flake-parts": "flake-parts_2",
@@ -509,6 +525,7 @@
       "inputs": {
         "awsvpnclient": "awsvpnclient",
         "catppuccin": "catppuccin",
+        "grimoire": "grimoire",
         "hermes-agent": "hermes-agent",
         "home-manager": "home-manager_2",
         "lanzaboote": "lanzaboote",

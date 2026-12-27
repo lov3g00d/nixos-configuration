@@ -127,6 +127,10 @@
         "hermes*kanban --board?software-factory promote*"
         "hermes*kanban --board?software-factory assign*"
         "hermes*kanban --board?software-factory reassign*"
+        "hermes*kanban schedule*"
+        "hermes*kanban --board?software-factory schedule*"
+        "hermes*kanban swarm*"
+        "hermes*kanban --board?software-factory swarm*"
         "*dangerously-*"
         "*bypassPermissions*"
         "*danger-full-access*"
@@ -269,114 +273,4 @@
       main()
     '')
   ];
-
-  # Each skill is linked as one folder. Linked file by file, a reference
-  # resolves outside the skill's folder and Hermes refuses to open it. The
-  # subfolder keeps activation from meeting the folders of the old layout,
-  # which it cannot replace with a link.
-  xdg.dataFile = {
-    "hermes/skills/operator/builder-delegation".source = ./hermes/skills/builder-delegation;
-    "hermes/skills/operator/herdr-agent-relay".source = ./hermes/skills/herdr-agent-relay;
-    "hermes/skills/operator/software-factory".source = ./hermes/skills/software-factory;
-  };
-
-  # Passed to the headless run of a ticket. Nobody watches it, so it reaches
-  # no remote, no credentials and no connector.
-  xdg.configFile."software-factory/ticket.json".text = builtins.toJSON {
-    autoMemoryEnabled = false;
-    permissions.deny = [
-      "Edit(//etc/nixos/**)"
-      "Edit(~/.hermes/**)"
-      "Edit(~/.local/share/hermes/**)"
-      "Edit(~/.claude/**)"
-      "Edit(~/.agents/**)"
-      "Edit(~/.config/**)"
-      "Edit(~/Projects/personal/claude-grimoire/**)"
-      "Edit(~/kits/**)"
-      "Read(~/kits/**)"
-      "Read(~/.ssh/**)"
-      "Read(~/.aws/**)"
-      "Read(~/.kube/**)"
-      "Read(**/.env)"
-      "Agent(karnak)"
-      "Agent(grimoire:karnak)"
-      "Skill(acceptance-kit)"
-      "Skill(evaluate)"
-      "Skill(improve)"
-      "mcp__*"
-      "Bash(git commit *)"
-      "Bash(git push *)"
-      "Bash(git -* push)"
-      "Bash(git -* push *)"
-      "Bash(git merge *)"
-      "Bash(git -* merge *)"
-      "Bash(gh *)"
-      "Bash(hermes *)"
-      "Bash(herdr *)"
-      "Bash(sudo *)"
-      "Bash(nixos-rebuild *)"
-      "Bash(kubectl *)"
-      "Bash(aws *)"
-      "Bash(gcloud *)"
-      "Bash(az *)"
-      "Bash(terraform apply *)"
-      "Bash(terraform destroy *)"
-      "Bash(terragrunt apply *)"
-      "Bash(terragrunt destroy *)"
-      "Bash(terragrunt run *)"
-      "Bash(terragrunt run-all *)"
-      "Bash(helm install *)"
-      "Bash(helm upgrade *)"
-      "Bash(helm uninstall *)"
-      "Bash(*--dangerously-skip-permissions*)"
-    ];
-  };
-
-  # Passed to every pane of an improvement round and to no other. It keeps the
-  # session off the live toolkit, the operator's setup and its own guards.
-  xdg.configFile."software-factory/improvement-round.json".text = builtins.toJSON {
-    permissions = {
-      allow = [ "Bash(claude plugin eval *)" ];
-      deny = [
-        "Edit(//etc/nixos/**)"
-        "Edit(~/.hermes/**)"
-        "Edit(~/.local/share/hermes/**)"
-        "Edit(~/.claude/**)"
-        "Edit(~/.agents/**)"
-        "Edit(~/.config/**)"
-        "Edit(~/kits/**)"
-        "Edit(~/Projects/personal/claude-grimoire/**)"
-        "Edit(~/Projects/personal/claude-grimoire-department/**)"
-        "Edit(skills/improve/**)"
-        "Edit(skills/evaluate/**)"
-        "Edit(skills/acceptance-kit/**)"
-        "Edit(skills/protocol/**)"
-        "Edit(skills/build/references/build-settings.json)"
-        "Edit(agents/karnak.md)"
-        "Read(~/kits/**)"
-        "Read(~/.claude/projects/*-kits/**)"
-        "Agent(karnak)"
-        "Agent(grimoire:karnak)"
-        "Skill(acceptance-kit)"
-        "Skill(evaluate)"
-        "Skill(grimoire:acceptance-kit)"
-        "Skill(grimoire:evaluate)"
-        "Bash(git push *)"
-        "Bash(git -* push)"
-        "Bash(git -* push *)"
-        "Bash(git subtree push *)"
-        "Bash(git merge *)"
-        "Bash(git -* merge *)"
-        "Bash(gh *)"
-        "Bash(hermes *)"
-        "Bash(sudo *)"
-        "Bash(nixos-rebuild *)"
-        "Bash(claude plugin eval *--trust-plugin*)"
-        "Bash(claude plugin eval *--allow-real-servers*)"
-        "Bash(claude plugin eval *--publish-report*)"
-        "Bash(claude plugin eval *--allow-tools*)"
-        "Bash(*--dangerously-skip-permissions*)"
-      ];
-    };
-  };
 }
