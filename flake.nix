@@ -35,9 +35,8 @@
       url = "github:AddG0/awsvpnclient-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # No nixpkgs.follows: upstream has no binary cache, and the nightly
-    # autoUpgrade overrides nixpkgs, so following would rebuild the whole
-    # Python closure from source on every bump.
+    # No nixpkgs.follows: upstream has no binary cache, so following would
+    # rebuild the whole Python closure from source on every nixpkgs bump.
     hermes-agent.url = "github:NousResearch/hermes-agent";
     grimoire = {
       url = "github:lov3g00d/grimoire";
