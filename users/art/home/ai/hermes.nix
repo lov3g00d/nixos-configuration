@@ -59,6 +59,7 @@
   services.hermes-agent = {
     enable = true;
     gateway.enable = true;
+    backend.mode = "dashboard";
     # The gateway starts each Kanban worker with systemd-run, which the unit's
     # PATH does not otherwise carry.
     extraPackages = [ pkgs.systemd ];
