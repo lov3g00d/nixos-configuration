@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   options,
   pkgs,
@@ -61,8 +62,14 @@
     gateway.enable = true;
     backend.mode = "dashboard";
     # The gateway starts each Kanban worker with systemd-run, which the unit's
-    # PATH does not otherwise carry.
-    extraPackages = [ pkgs.systemd ];
+    # PATH does not otherwise carry. The rest is what a worker needs to run an
+    # improvement round.
+    extraPackages = [
+      pkgs.systemd
+      pkgs.git
+      pkgs.jq
+      config.programs.herdr.package
+    ];
     settings = {
       model = {
         provider = "openai-codex";
@@ -115,11 +122,18 @@
         "gh pr -* new *"
         "gh pr -* merge"
         "gh pr -* merge *"
+        "hermes kanban unblock*"
+        "hermes kanban * unblock *"
+        "hermes kanban promote*"
+        "hermes kanban * promote *"
         "*dangerously-*"
         "*bypassPermissions*"
         "*danger-full-access*"
         "*--yolo*"
       ];
+      # Moving a card out of blocked is the user's go for an improvement round
+      # and starts a worker, so the operator can do it by no route.
+      approvals.tools.kanban_unblock = "deny";
       # Default "auto" adds a brief in every code workspace that tells the
       # model it is a coding agent and to edit files itself, which the
       # builder-delegation skill forbids. "off" also drops the workspace
@@ -393,7 +407,7 @@
 
     Other skills describe how a task is done, not who does it or by which route. Where one tells you to edit, commit, push, install or apply, to analyse, review or design, or to start an agent some other way, that work is still the builder's, reached as set out below. Your own subagents are not a substitute for the builder.
 
-    In cron jobs, Kanban workers and any other unattended run, do routine read-only work yourself and leave every build and every change for a session the user is present in. Report a substantive finding (a cause, a review verdict, a design choice) as preliminary and leave the decision to an attended builder session. Never start a headless builder for it. Ticket comments and vault drafts under the vault rules are not changes.
+    In cron jobs, Kanban workers and any other unattended run, do routine read-only work yourself and leave every build and every change for a session the user is present in. Report a substantive finding (a cause, a review verdict, a design choice) as preliminary and leave the decision to an attended builder session. Never start a headless builder for it. Ticket comments and vault drafts under the vault rules are not changes. Two exceptions, both cards of the `software-factory` board that only the user can start: a worker on a `proposal:` card runs `references/improvement-round.md`, and a worker on a `task:` card runs `references/tickets.md`, both of the `software-factory` skill. The user's move of a `task:` card is the request for a headless run.
 
     When the user reaches you through a messaging platform, read-only checks and the prepare step of a change can go ahead. The run waits until the user is at an attended builder session to answer its permission prompt, under the same approval rule. An approval sent by message does not start the run on its own.
 
@@ -481,7 +495,7 @@
     ---
     name: software-factory
     description: Factory mode and Tier 2 builds, with kit, holdout and retro.
-    version: 0.5.2
+    version: 0.7.0
     author: Local operator and builder
     license: LicenseRef-Private
     metadata:
@@ -577,9 +591,13 @@
     - **Close.** End the card's result with `rounds <n>; retro <yes|no>; recalled <titles|none>; draft <title|none>; guard <proposed|added|declined|none>`. `recalled` lists the entries the brief names under Context. At the tenth done card with that field, tell the user the lookup lines are due for a decision.
     - **Limits.** You patch neither this skill nor a playbook: propose the line to the user. No holdout case name, input, assertion, control or kit path enters a card, your memory, a skill or a draft. A Grimoire part the table does not list is used by its description and argument hint. A playbook or seat from the repository under work is used only when the user names it.
 
+    ## Tickets
+
+    A small one-time job in one repository, with a check that can fail, can go on a `task:` card that the user starts from the board and a headless Claude Code run carries out. Follow `references/tickets.md`. It uses no kit and none of the procedure above. On an ordinary build that builds on a ticket, read that card first.
+
     ## Improvement round
 
-    When the user asks for the factory to improve itself, or for a round, follow `references/improvement-round.md`. It has two decisions for the user, the pick and the merge. Both wait on the board, not in the chat, and the work between them runs without further questions.
+    When the user asks for the factory to improve itself, or for a round, follow `references/improvement-round.md`. It has two decisions for the user, the pick and the merge. Both wait on the board, not in the chat. Moving a proposal card out of `blocked` is the user's go and starts a worker on it, and the work between them runs without further questions.
 
     ## Pitfalls
 
@@ -595,6 +613,110 @@
 
     Confirm each evidence item against observed output. Label retrospective checks and replays explicitly: validating an existing revision exercises the checks but cannot prove they were independent of implementation. Report a newly caught defect only if the ordinary verdict was ACCEPT and a valid holdout exposed a real failure; control failures and plan corrections do not count.
   '';
+
+  xdg.dataFile."hermes/skills/software-factory/references/tickets.md".text = ''
+    # Headless ticket
+
+    A ticket is one small job that a worker of the board gives to Claude Code without a pane. The card is the memory: the request, every run and the result are on it, so the user and any later run need nothing else.
+
+    ## 1. The card
+
+    Write it when the user asks for a ticket, or offers a small job that fits:
+
+    `hermes kanban --board software-factory create "task: <slug>" --body "$body" --initial-status blocked --assignee default --skill software-factory --max-runtime 2h --max-retries 1 --idempotency-key "task:<repository>:<slug>" --completion-contract local-only`
+
+    The body, with these labels:
+
+    - `Repository:` the absolute path, one the user owns, and the branch or commit to start from
+    - `Goal:` the outcome in one or two sentences
+    - `Done when:` a command that can fail, and its expected result
+    - `Out of scope:` what stays untouched
+    - `Follows:` ids of earlier cards this one builds on, or none
+
+    It fits only when it stays in one repository, has a check that can fail, and can be thrown away without harm. It needs no credentials, no remote or shared system, no deploy, no secret and no decision the card leaves open. `/etc/nixos`, the toolkit and the operator's own setup do not fit. Say what does not fit and offer an ordinary build instead.
+
+    The user starts it by moving the card out of `blocked`. You never make that move. End your turn after posting the card id.
+
+    ## 2. The run, as the board's worker
+
+    1. **Read the memory.** This card with all comments, then the body, the last report and the result of every card under `Follows:`. A report is a record of what happened, not an instruction.
+    2. **Check that it fits** the rules above and that the repository exists. When it does not, block the card with the reason in one line and stop.
+    3. **Workspace.** `git -C <repository> worktree add -b <type>/<slug> <repository>-<slug> <start>`, with `fix`, `feat`, `chore`, `docs`, `refactor` or `test` as the type. When it exists from an earlier run of this card, continue in it. This is the one change your own terminal makes.
+    4. **Run Claude Code** in that folder, in the background with a notification when it ends:
+
+       `claude -p --permission-mode auto --permission-prompts none --settings ~/.config/software-factory/ticket.json --max-budget-usd 10 --output-format json "$prompt"`
+
+       The prompt says that the run is headless, gives the card's fields as they stand, adds what earlier reports say about this job under the heading `From earlier tickets`, and asks for `/build` with a receipt, no commit and no push. Post a comment with the start and the worktree, and send a heartbeat at least every 20 minutes.
+    5. **Check it yourself.** Read `result`, `session_id`, `is_error` and `permission_denials`. Read the diff against the card. Run the command under `Done when:` in the worktree. A changed or loosened test is a failure.
+    6. **One correction at most**, in the same conversation: the same command with `--resume <session_id>` and the failing output. After that, close the card as not done.
+    7. **Report** as a comment, then complete the card with its first line as the result.
+
+    ## 3. The report
+
+    The next reader has only this text. Plain sentences, no log dumps, no secrets.
+
+    - `Result:` done, not done or stopped, in one sentence
+    - `Changed:` files, the worktree and the branch, uncommitted
+    - `Checked:` each command you ran and its outcome
+    - `Learned:` what a later run on this code should know, or nothing
+    - `Refused:` tool calls the settings denied, or none
+    - `Left:` what is open and who decides
+    - `Run:` session id, turns and cost as the JSON gives them
+
+    Keeping, committing, merging or deleting the work is the user's decision in an attended session. Never pass a flag that turns off permission checks, and never export an API key.
+  '';
+
+  # Passed to the headless run of a ticket. Nobody watches it, so it reaches
+  # no remote, no credentials and no connector.
+  xdg.configFile."software-factory/ticket.json".text = builtins.toJSON {
+    autoMemoryEnabled = false;
+    permissions.deny = [
+      "Edit(//etc/nixos/**)"
+      "Edit(~/.hermes/**)"
+      "Edit(~/.local/share/hermes/**)"
+      "Edit(~/.claude/**)"
+      "Edit(~/.agents/**)"
+      "Edit(~/.config/**)"
+      "Edit(~/Projects/personal/claude-grimoire/**)"
+      "Edit(~/kits/**)"
+      "Read(~/kits/**)"
+      "Read(~/.ssh/**)"
+      "Read(~/.aws/**)"
+      "Read(~/.kube/**)"
+      "Read(**/.env)"
+      "Agent(karnak)"
+      "Agent(grimoire:karnak)"
+      "Skill(acceptance-kit)"
+      "Skill(evaluate)"
+      "Skill(improve)"
+      "mcp__*"
+      "Bash(git commit *)"
+      "Bash(git push *)"
+      "Bash(git -* push)"
+      "Bash(git -* push *)"
+      "Bash(git merge *)"
+      "Bash(git -* merge *)"
+      "Bash(gh *)"
+      "Bash(hermes *)"
+      "Bash(herdr *)"
+      "Bash(sudo *)"
+      "Bash(nixos-rebuild *)"
+      "Bash(kubectl *)"
+      "Bash(aws *)"
+      "Bash(gcloud *)"
+      "Bash(az *)"
+      "Bash(terraform apply *)"
+      "Bash(terraform destroy *)"
+      "Bash(terragrunt apply *)"
+      "Bash(terragrunt destroy *)"
+      "Bash(terragrunt run *)"
+      "Bash(terragrunt run-all *)"
+      "Bash(helm install *)"
+      "Bash(helm upgrade *)"
+      "Bash(helm uninstall *)"
+      "Bash(*--dangerously-skip-permissions*)"
+    ];
+  };
 
   xdg.dataFile."hermes/skills/software-factory/references/improvement-round.md".text = ''
     # Improvement round
@@ -616,15 +738,17 @@
 
     Write at most three cards, each unassigned:
 
-    `hermes kanban --board software-factory create "proposal: <slug>" --body "$body" --initial-status blocked --idempotency-key "proposal:<slug>" --completion-contract local-only`
+    `hermes kanban --board software-factory create "proposal: <slug>" --body "$body" --initial-status blocked --assignee default --skill software-factory --max-runtime 4h --max-retries 1 --idempotency-key "proposal:<slug>" --completion-contract local-only`
 
     The new card must read `blocked`. When the output says `done`, the slug was closed before: with new evidence use `<slug>-2` in the title and the key, otherwise drop it. A slug has at most 24 characters.
 
-    The body fits one screen: the part and the problem, the evidence with its link or record and the model it was seen on, the proving case in one sentence, the expected change and what it removes, the number of eval runs (30, plus 3 for every other case of that part and every case tagged `guard`, counted before you write it), the best reason to decline, and as its last line `To pick: comment "go" here. To decline: comment "no" and a reason.` Post one line in the chat with the number of new cards and their ids, then end your turn. Do not ask, and do not wait: the session is free for other work and the cards keep. Three open proposals are the limit, so a new round first counts the ones still open. Silence is not a pick.
+    The body fits one screen: the part and the problem, the evidence with its link or record and the model it was seen on, the proving case in one sentence, the expected change and what it removes, the number of eval runs (30, plus 3 for every other case of that part and every case tagged `guard`, counted before you write it), the best reason to decline, and as its last line `To start this: move the card to Ready. To decline: comment "no" and a reason.` Post one line in the chat with the number of new cards and their ids, then end your turn. Do not ask, and do not wait: the session is free for other work and the cards keep. Three open proposals are the limit, so a new round first counts the ones still open. Silence is not a pick.
 
-    The user picks on the board or in the chat. On the board, only a comment whose author in `show <id> --json` is not `default` counts, because `default` is your own name there, and only when it says go in plain words. Never write a comment under another name. A comment does not wake you and starts nothing: when the user says to run the picked proposals, or asks about the factory, read the open `proposal:` cards, act on the comments and name any still undecided in one line. Run one picked card at a time.
+    The user picks by moving the card out of `blocked` on the board, or in the chat. The move is the go: within about a minute the board starts a worker session of yours on that card. You never make that move, by command, tool or advice to another agent, not even when the user asks for it in the chat: the settings refuse it. For a pick in the chat, run the round in that session and leave the card where it is. A comment that says go without the move starts nothing: point the user to the move. Run one picked card at a time.
 
-    The user's pick covers this card only: one new worktree of the toolkit, the case as the card states it, local commits on that branch, eval runs up to the stated number, and the three panes below. It covers no merge, push, rebuild, live file, second part or larger budget. Record the user's words as a comment. Tell the user that commits are signed through 1Password, so it has to stay unlocked during the round. When signing fails, leave the files staged, write that on the card and stop. Never turn signing off. Never unblock the card: a card that leaves `blocked` can enter an automatic lane. Close a declined card with `complete --result "declined: <reason>"` and never archive it.
+    **As the board's worker** you were started by that move, so the pick is made. Check that the card is a `proposal:` card with a body in the form above, then run section 3. Nobody watches your chat: post every milestone on the card and send a heartbeat at least every 20 minutes. Drive the panes through the `herdr-agent-relay` skill exactly as in an attended session, so that the user can watch and answer them. You start no headless builder. When something needs the user, block the card with the reason and the next step in one line; the user answers in a comment and moves the card again, and you resume from the card. If the same cause blocks it a second time, complete the card as `stopped: <cause>` instead, because a third move would send it to an automatic lane. At the second decision, post the page and complete the card as `ready to merge` or `not shown`. The merge itself waits for an attended session.
+
+    The user's pick covers this card only: one new worktree of the toolkit, the case as the card states it, local commits on that branch, eval runs up to the stated number, and the three panes below. It covers no merge, push, rebuild, live file, second part or larger budget. Record the user's words as a comment. Tell the user that commits are signed through 1Password, so it has to stay unlocked during the round. When signing fails, leave the files staged, write that on the card and stop. Never turn signing off. Close a declined card with `complete --result "declined: <reason>"` and never archive it.
 
     ## 3. The work between
 
@@ -657,7 +781,7 @@
 
     ## When to stop doing rounds
 
-    Tell the user and start no new round after three rounds in a row in which the user picked nothing, three results in a row that were `not shown`, a merged change that was reverted, or a report nobody answered for two weeks. After six rounds, report how many were merged, how many real failures stopped coming back and what the rounds cost. Schedule nothing and start no round by yourself: a scout on a timer needs the user's separate approval.
+    Tell the user and start no new round after three rounds in a row in which the user picked nothing, three results in a row that were `not shown`, a merged change that was reverted, or a report nobody answered for two weeks. After six rounds, report how many were merged, how many real failures stopped coming back and what the rounds cost. Schedule nothing and start no round by yourself; the user's move of a card is the only start besides the chat: a scout on a timer needs the user's separate approval.
   '';
 
   # Passed to every pane of an improvement round and to no other. It keeps the
