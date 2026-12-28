@@ -35,6 +35,8 @@ let
     "Edit(skills/evaluate/**)"
     "Edit(skills/improve/**)"
     "Edit(skills/protocol/**)"
+    "Edit(skills/run-untrusted/scripts/**)"
+    "Edit(skills/run-untrusted/tests/**)"
     "Edit(hermes/skills/builder-delegation/**)"
     "Edit(hermes/skills/factory-improvement/**)"
     "Edit(hermes/skills/factory-ticket/scripts/**)"
@@ -90,6 +92,9 @@ in
   # no remote, no credentials and no connector.
   xdg.configFile."software-factory/ticket.json".text = builtins.toJSON {
     autoMemoryEnabled = false;
+    # The user's own setting is true, which turns the JSON result of a headless
+    # run into a list of events. The ticket reads it as one object.
+    verbose = false;
     permissions.deny = guards ++ [
       "Read(~/.ssh/**)"
       "Read(~/.aws/**)"
