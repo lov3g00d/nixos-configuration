@@ -62,6 +62,15 @@
     };
   });
 
+  # Hermes starts each board worker in a scope of its own, outside the service,
+  # and sets no CPU limit on it. The name prefix is the only handle: half of the
+  # 16 cores at most, and the desktop first when both want the same ones.
+  xdg.configFile."systemd/user/hermes-worker-.scope.d/limits.conf".text = ''
+    [Scope]
+    CPUQuota=800%
+    CPUWeight=30
+  '';
+
   # The user on the board. The board hands a card only to a profile that exists.
   home.file.".hermes/profiles/user/config.yaml".text = ''
     gateway:
