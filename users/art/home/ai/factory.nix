@@ -80,6 +80,10 @@ in
       "~/.claude"
       "~/.config"
     ];
+    # A finished ticket becomes a pull request here and stays local elsewhere.
+    # Every push stays refused in hermes.nix: the skill's open-pr.sh is the one
+    # way out, and it reads this list.
+    deliver_to = [ "lov3g00d/grimoire" ];
   };
 
   # Passed to the headless run of a ticket. Nobody watches it, so it reaches

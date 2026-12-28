@@ -62,6 +62,12 @@
     };
   });
 
+  # The user on the board. The board hands a card only to a profile that exists.
+  home.file.".hermes/profiles/user/config.yaml".text = ''
+    gateway:
+      standalone: true
+  '';
+
   services.hermes-agent = {
     enable = true;
     gateway.enable = true;
@@ -131,13 +137,19 @@
         "hermes*kanban --board?software-factory schedule*"
         "hermes*kanban swarm*"
         "hermes*kanban --board?software-factory swarm*"
+        "hermes*kanban specify*"
+        "hermes*kanban --board?software-factory specify*"
+        "hermes*kanban decompose*"
+        "hermes*kanban --board?software-factory decompose*"
+        "hermes*kanban reopen-review*"
+        "hermes*kanban --board?software-factory reopen-review*"
         "*dangerously-*"
         "*bypassPermissions*"
         "*danger-full-access*"
         "*--yolo*"
       ];
-      # Moving a card out of blocked is the user's go for an improvement round
-      # and starts a worker, so the operator can do it by no route.
+      # Moving a card out of triage or blocked is the user's go and starts a
+      # worker, so the operator can do it by no route.
       approvals.tools.kanban_unblock = "deny";
       # Default "auto" adds a brief in every code workspace that tells the
       # model it is a coding agent and to edit files itself, which the
@@ -148,13 +160,15 @@
       # Unset, the cap is derived from memory (up to 8 workers), so several
       # tickets assigned at once would drain the subscription's usage window.
       kanban.max_in_progress = 1;
-      # Both are the defaults. They are stated because activation merges into
-      # the mutable config.yaml, where an earlier false would otherwise stay.
-      # On every board a card in triage is split into assigned child cards by
-      # the decomposer model, and a card in review with a profile assigned
-      # starts a reviewer run.
-      kanban.auto_decompose = true;
+      # Triage is where new cards wait for the user. On, the board would
+      # rewrite and start every card there within a minute, on every board.
+      kanban.auto_decompose = false;
+      # The default, stated because activation merges into the mutable
+      # config.yaml. A finished ticket gets a reviewer session, which hands the
+      # card to the profile "user" below. That one is not on this list, so the
+      # board never starts it and the card waits for a person.
       kanban.review_dispatch = true;
+      kanban.dispatch_profiles = [ "default" ];
       # The module defaults this to workingDirectory, and an absolute path
       # overrides the CLI's launch directory, which breaks /diff.
       terminal.cwd = ".";
