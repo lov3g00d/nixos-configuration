@@ -123,8 +123,9 @@
       # default branch but not to other branches. Pushing and opening a pull
       # request are the builder's job, merging is the user's, and a builder is
       # never started with its permission checks off. A glob sees the command
-      # text only. Not seen: one of these from a script, through xargs, nix or
-      # gh api, under a shell alias such as tg, or typed into a Herdr pane.
+      # text only. Not seen: one of these from a script, through xargs or nix,
+      # under a shell alias such as tg, or typed into a Herdr pane. gh api may
+      # read; the options that let it write are refused, also for a GraphQL query.
       # Refused as a side effect: git, terraform, kubectl or helm with an option
       # first and a refused word anywhere after it, terragrunt with one
       # anywhere, a dry run of these, and any command that spells one of the
@@ -147,6 +148,13 @@
         "gh pr -* new *"
         "gh pr -* merge"
         "gh pr -* merge *"
+        "gh api* -X*"
+        "gh api* --method*"
+        "gh api* -f*"
+        "gh api* -F*"
+        "gh api* --field*"
+        "gh api* --raw-field*"
+        "gh api* --input*"
         "terraform apply*"
         "terraform -* apply"
         "terraform -* apply *"
