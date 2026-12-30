@@ -108,16 +108,19 @@
           provider = "openai-codex";
           model = "gpt-6-luna";
         };
+        background_review.enabled = false;
       };
       # Explicit, so activation replaces any list left in the mutable
       # config.yaml. Turns Hermes starts itself already refuse pushes to the
       # default branch but not to other branches. Pushing and opening a pull
       # request are the builder's job, merging is the user's, and a builder is
       # never started with its permission checks off. A glob sees the command
-      # text only. Not seen: a push from a script, through xargs, nix or gh
-      # api, or typed into a Herdr pane. Refused as a side effect: git with a
-      # global option and the bare word push anywhere after it, and any
-      # command that spells one of the last four strings, a prompt included.
+      # text only. Not seen: one of these from a script, through xargs, nix or
+      # gh api, under a shell alias such as tg, or typed into a Herdr pane.
+      # Refused as a side effect: git, terraform, kubectl or helm with an option
+      # first and a refused word anywhere after it, terragrunt with one
+      # anywhere, a dry run of these, and any command that spells one of the
+      # last four strings, a prompt included.
       approvals.deny = [
         "git push*"
         "git -* push"
@@ -136,6 +139,30 @@
         "gh pr -* new *"
         "gh pr -* merge"
         "gh pr -* merge *"
+        "terraform apply*"
+        "terraform -* apply"
+        "terraform -* apply *"
+        "terraform destroy*"
+        "terraform -* destroy"
+        "terraform -* destroy *"
+        "terragrunt apply*"
+        "terragrunt * apply"
+        "terragrunt * apply *"
+        "terragrunt destroy*"
+        "terragrunt * destroy"
+        "terragrunt * destroy *"
+        "kubectl apply*"
+        "kubectl -* apply *"
+        "kubectl delete*"
+        "kubectl -* delete *"
+        "helm install*"
+        "helm -* install *"
+        "helm upgrade*"
+        "helm -* upgrade *"
+        "helm uninstall*"
+        "helm -* uninstall *"
+        "helm delete*"
+        "helm -* delete *"
         "hermes*kanban unblock*"
         "hermes*kanban --board?software-factory unblock*"
         "hermes*kanban promote*"
@@ -189,9 +216,9 @@
           speed = 1.15;
         };
       };
-      # Default false lets the background review rewrite the skills under
-      # ~/.hermes/skills with nothing shown first. On, every skill_manage write
-      # waits for /skills approve. A plain file write to a skill is not gated.
+      # Default false lets Hermes rewrite the skills under ~/.hermes/skills with
+      # nothing shown first. On, every skill_manage write waits for /skills
+      # approve. A plain file write to a skill is not gated.
       skills.write_approval = true;
       # Bundled skills that tell the operator to do the builder's work itself,
       # or to start a builder headless or with its checks off. The skill index
