@@ -82,7 +82,6 @@ in
   # Nobody watches it, so a merge of a pull request, a push to main, a tag and a
   # release are refused here as well, and it reaches no connector.
   xdg.configFile."software-factory/ticket.json".text = builtins.toJSON {
-    autoMemoryEnabled = false;
     # The user's own setting is true, which turns the JSON result of a headless
     # run into a list of events. The ticket reads it as one object.
     verbose = false;
