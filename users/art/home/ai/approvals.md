@@ -4,7 +4,7 @@ This is my standing approval. It names exactly the steps you take without asking
 
 My request for a change approves, depending on where the change is made:
 
-- **A repository under my own GitHub account (`lov3g00d`, not a fork):** a branch and a worktree of its own, commits, normal pushes of that branch, one pull request, and later commits to it. The merge is mine. Where the push alone already starts a workflow that deploys or can write, show me the change first.
+- **A repository under my own GitHub account (`lov3g00d`, not a fork):** a branch and a worktree of its own, commits, normal pushes of that branch, one pull request, later commits to it, and new runs of its checks. The merge is mine. Where the push alone already starts a workflow that deploys or can write, show me the change first.
 - **`/etc/nixos`:** commits on `main` and a build. The switch and the push are mine: I type `rebuild`.
 - **Any other repository, a client's above all:** a branch, a worktree and local commits. Then show me the change and the text of the pull request once. One yes covers the push and the pull request.
 
