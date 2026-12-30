@@ -1,4 +1,9 @@
-{ grimoire, lib, ... }:
+{
+  config,
+  grimoire,
+  lib,
+  ...
+}:
 let
   repository = "~/Projects/personal/claude-grimoire";
   qaRoot = "~/kits";
@@ -80,8 +85,11 @@ in
   # Passed to the headless run of a ticket. It commits, pushes its branch and
   # opens the pull request under approvals.md, as a session in a pane does.
   # Nobody watches it, so a merge of a pull request, a push to main, a tag and a
-  # release are refused here as well, and it reaches no connector.
+  # release are refused here as well. Of all connectors it reaches only the
+  # memory vault, to read it.
   xdg.configFile."software-factory/ticket.json".text = builtins.toJSON {
+    # Claude Code's own servers skip this list, so the deny rules name them.
+    allowedMcpServers = [ { serverUrl = config.programs.mcp.servers.basic-memory.url; } ];
     # The user's own setting is true, which turns the JSON result of a headless
     # run into a list of events. The ticket reads it as one object.
     verbose = false;
@@ -108,7 +116,15 @@ in
       "Read(~/.kube/**)"
       "Read(**/.env)"
       "Skill(improve)"
-      "mcp__*"
+      "Edit(~/Projects/personal/memory-vault/**)"
+      "mcp__claude*"
+      "mcp__ide__*"
+      "mcp__plugin_hm_basic-memory__bm_delete"
+      "mcp__plugin_hm_basic-memory__bm_edit"
+      "mcp__plugin_hm_basic-memory__bm_move"
+      "mcp__plugin_hm_basic-memory__bm_project"
+      "mcp__plugin_hm_basic-memory__bm_schema"
+      "mcp__plugin_hm_basic-memory__bm_write"
       "Bash(git push * main*)"
       "Bash(git push *:main*)"
       "Bash(git push *heads/main*)"
