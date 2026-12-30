@@ -25,7 +25,7 @@
       tf = "terraform";
       tg = "terragrunt";
       lg = "lazygit";
-      rebuild = "nh os switch /etc/nixos";
+      rebuild = "git -C /etc/nixos diff origin/main; nh os switch /etc/nixos -U grimoire --commit-lock-file --ask && git -C /etc/nixos diff --exit-code --stat HEAD && git -C /etc/nixos push && \"$(readlink -f ~/.local/share/hermes/skills/operator/factory-ticket)/../../tests/check.sh\"";
       update = "cd /etc/nixos && nix flake update && nh os switch /etc/nixos";
     };
     initContent = ''
