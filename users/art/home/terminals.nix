@@ -18,6 +18,7 @@ in
       onboarding = false;
       experimental.pane_history = true;
       keys.detach = "prefix+d";
+      ui.toast.delivery = "system";
       ui.sidebar.agents.rows_by_agent.claude = [
         [
           "state_icon"
