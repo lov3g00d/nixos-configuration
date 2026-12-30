@@ -39,7 +39,7 @@ let
     "Edit(skills/run-untrusted/tests/**)"
     "Edit(hermes/skills/builder-delegation/**)"
     "Edit(hermes/skills/factory-improvement/**)"
-    "Edit(hermes/skills/factory-ticket/scripts/**)"
+    "Edit(hermes/skills/factory-ticket/**)"
     "Edit(hermes/skills/software-factory/**)"
     "Edit(hermes/evals/lib.sh)"
     "Edit(hermes/tests/**)"
@@ -51,13 +51,6 @@ let
     "Skill(evaluate)"
     "Skill(grimoire:acceptance-kit)"
     "Skill(grimoire:evaluate)"
-    "Bash(git push *)"
-    "Bash(git -* push)"
-    "Bash(git -* push *)"
-    "Bash(git subtree push *)"
-    "Bash(git merge *)"
-    "Bash(git -* merge *)"
-    "Bash(gh *)"
     "Bash(hermes *)"
     "Bash(sudo *)"
     "Bash(nixos-rebuild *)"
@@ -82,19 +75,34 @@ in
       "~/.claude"
       "~/.config"
     ];
-    # A finished ticket becomes a pull request here and stays local elsewhere.
-    # Every push stays refused in hermes.nix: the skill's open-pr.sh is the one
-    # way out, and it reads this list.
-    deliver_to = [ "lov3g00d/grimoire" ];
   };
 
-  # Passed to the headless run of a ticket. Nobody watches it, so it reaches
-  # no remote, no credentials and no connector.
+  # Passed to the headless run of a ticket. It commits, pushes its branch and
+  # opens the pull request under approvals.md, as a session in a pane does.
+  # Nobody watches it, so a merge of a pull request, a push to main, a tag and a
+  # release are refused here as well, and it reaches no connector.
   xdg.configFile."software-factory/ticket.json".text = builtins.toJSON {
     autoMemoryEnabled = false;
     # The user's own setting is true, which turns the JSON result of a headless
     # run into a list of events. The ticket reads it as one object.
     verbose = false;
+    # Nobody is there to unlock 1Password: no signature, and the login of gh for
+    # the user's own repositories. A push to any other fails at once, without a
+    # window that asks for a password.
+    env = {
+      GIT_ASKPASS = "false";
+      GIT_CONFIG_COUNT = "5";
+      GIT_CONFIG_KEY_0 = "commit.gpgSign";
+      GIT_CONFIG_VALUE_0 = "false";
+      GIT_CONFIG_KEY_1 = "url.https://github.com/lov3g00d/.insteadOf";
+      GIT_CONFIG_VALUE_1 = "git@github.com:lov3g00d/";
+      GIT_CONFIG_KEY_2 = "credential.https://github.com/lov3g00d.helper";
+      GIT_CONFIG_VALUE_2 = "!gh auth git-credential";
+      GIT_CONFIG_KEY_3 = "core.sshCommand";
+      GIT_CONFIG_VALUE_3 = "false";
+      GIT_CONFIG_KEY_4 = "tag.gpgSign";
+      GIT_CONFIG_VALUE_4 = "false";
+    };
     permissions.deny = guards ++ [
       "Read(~/.ssh/**)"
       "Read(~/.aws/**)"
@@ -102,7 +110,19 @@ in
       "Read(**/.env)"
       "Skill(improve)"
       "mcp__*"
-      "Bash(git commit *)"
+      "Bash(git push * main*)"
+      "Bash(git push *:main*)"
+      "Bash(git push *heads/main*)"
+      "Bash(git -* push * main*)"
+      "Bash(git -* push *:main*)"
+      "Bash(git -* push *heads/main*)"
+      "Bash(git tag *)"
+      "Bash(gh api *)"
+      "Bash(gh pr merge *)"
+      "Bash(gh release create *)"
+      "Bash(gh repo edit *)"
+      "Bash(gh secret *)"
+      "Bash(gh workflow *)"
       "Bash(herdr *)"
       "Bash(kubectl *)"
       "Bash(aws *)"
@@ -131,6 +151,13 @@ in
         "Edit(.github/**)"
         "Edit(AGENTS.md)"
         "Edit(tests/**)"
+        "Bash(git merge *)"
+        "Bash(git -* merge *)"
+        "Bash(git push *)"
+        "Bash(git -* push)"
+        "Bash(git -* push *)"
+        "Bash(git subtree push *)"
+        "Bash(gh *)"
         "Bash(claude plugin eval *--trust-plugin*)"
         "Bash(claude plugin eval *--allow-real-servers*)"
         "Bash(claude plugin eval *--publish-report*)"

@@ -77,6 +77,10 @@
       standalone: true
   '';
 
+  # Without a current board, /kanban looks for a card on the empty board "default".
+  # The link is read-only, so `hermes kanban boards switch` fails: use --board.
+  home.file.".hermes/kanban/current".text = "software-factory\n";
+
   services.hermes-agent = {
     enable = true;
     gateway.enable = true;
@@ -92,6 +96,10 @@
       # Default true lets Hermes refresh Claude Code's and Codex CLI's OAuth
       # tokens, which invalidates their own copies.
       auth.adopt_external_logins = false;
+      # Unset, a restart of the gateway ends the card that is running.
+      gateway.detached_workers = true;
+      # Unset, the notices of the board arrive without a sound.
+      display.platforms.telegram.notifications = "all";
       # Unset, every side task runs on the main model. Compression and the
       # approval classifier stay there on purpose: one decides what the
       # operator remembers, the other what it may run.
@@ -167,7 +175,9 @@
         "hermes*kanban --board?software-factory unblock*"
         "hermes*kanban promote*"
         "hermes*kanban --board?software-factory promote*"
+        "hermes*kanban assign *"
         "hermes*kanban --board?software-factory assign*"
+        "hermes*kanban reassign *"
         "hermes*kanban --board?software-factory reassign*"
         "hermes*kanban schedule*"
         "hermes*kanban --board?software-factory schedule*"
@@ -196,7 +206,7 @@
       # Unset, the cap is derived from memory (up to 8 workers), so several
       # tickets assigned at once would drain the subscription's usage window.
       kanban.max_in_progress = 1;
-      # Triage is where new cards wait for the user. On, the board would
+      # Triage is where the operator's own ideas wait. On, the board would
       # rewrite and start every card there within a minute, on every board.
       kanban.auto_decompose = false;
       # The default, stated because activation merges into the mutable
