@@ -12,7 +12,7 @@ After my merge, remove the branch and the worktree you made for it, unless they 
 
 Say your plan in a line or two and go on. Wait for me only when two readings of my request lead to different work, when a revert could not undo the change, or when the change touches what guards the work: permissions, deny lists, required checks, CI workflows, or the factory's own rules. Then show half a page before any code. When I approve a list, work through all of it and report once, at the end.
 
-A pull request opens with what behaves differently and with the choices you made for me.
+A pull request opens with what behaves differently and with the choices you made for me. Once it is open, wait up to three minutes for its checks, then give me the link and name the ones still running. Watch those in the background and come back when one fails.
 
 Before every push read the whole outgoing diff. A secret stops the push everywhere. In a public repository a path of this machine, a host name or the name of a client stops it too.
 
