@@ -130,11 +130,11 @@
     "grimoire": {
       "flake": false,
       "locked": {
-        "lastModified": 1798827722,
-        "narHash": "sha256-Vbh9hlRYvupMiR1NrBKv+hX3GdwX/czrv0/y4qHjKvM=",
+        "lastModified": 1798848231,
+        "narHash": "sha256-v+Iswova1IDVKc8yHeKqBMEDLxtpk+CMCApj8k+3bUM=",
         "owner": "lov3g00d",
         "repo": "grimoire",
-        "rev": "a166124521a5f3dd5d3fa0aac974bad9b4ed7ce3",
+        "rev": "ce73743244a45cb47ac0ce875924b364efe7c996",
         "type": "github"
       },
       "original": {
